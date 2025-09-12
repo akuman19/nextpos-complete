@@ -6,6 +6,10 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { SalesModule } from "./components/pos/SalesModule";
+import { ProductsModule } from "./components/pos/ProductsModule";
+import { CustomersModule } from "./components/pos/CustomersModule";
+import { PaymentsModule } from "./components/pos/PaymentsModule";
+import { ReportsModule } from "./components/pos/ReportsModule";
 import { POSLayout } from "./components/pos/POSLayout";
 
 const queryClient = new QueryClient();
@@ -30,10 +34,7 @@ const App = () => (
             path="/productos" 
             element={
               <POSLayout>
-                <div className="p-6">
-                  <h1 className="text-3xl font-bold">Gestión de Productos</h1>
-                  <p className="text-muted-foreground mt-2">Próximamente...</p>
-                </div>
+                <ProductsModule />
               </POSLayout>
             } 
           />
@@ -41,10 +42,7 @@ const App = () => (
             path="/clientes" 
             element={
               <POSLayout>
-                <div className="p-6">
-                  <h1 className="text-3xl font-bold">Gestión de Clientes</h1>
-                  <p className="text-muted-foreground mt-2">Próximamente...</p>
-                </div>
+                <CustomersModule />
               </POSLayout>
             } 
           />
@@ -52,10 +50,7 @@ const App = () => (
             path="/pagos" 
             element={
               <POSLayout>
-                <div className="p-6">
-                  <h1 className="text-3xl font-bold">Gestión de Pagos</h1>
-                  <p className="text-muted-foreground mt-2">Próximamente...</p>
-                </div>
+                <PaymentsModule />
               </POSLayout>
             } 
           />
@@ -63,10 +58,7 @@ const App = () => (
             path="/reportes" 
             element={
               <POSLayout>
-                <div className="p-6">
-                  <h1 className="text-3xl font-bold">Reportes y Analytics</h1>
-                  <p className="text-muted-foreground mt-2">Próximamente...</p>
-                </div>
+                <ReportsModule />
               </POSLayout>
             } 
           />
