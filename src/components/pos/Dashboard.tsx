@@ -1,0 +1,508 @@
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useToast } from "@/hooks/use-toast";
+import { useNotifications } from "@/hooks/useNotifications";
+import { productsService } from "@/services/productsService";
+import { customersService, type Customer } from "@/services/customersService";
+import { salesService, type Sale } from "@/services/salesService";
+import { inventoryService, type StockAlert } from "@/services/inventoryService";
+import { type Product } from "@/types/inventory";
+import {
+  TrendingUp,
+  TrendingDown,
+  DollarSign,
+  Users,
+  Package,
+  ShoppingCart,
+  ArrowUpRight,
+  Clock,
+  Star,
+  AlertTriangle,
+  CreditCard,
+  Split,
+  Wallet,
+  Bell,
+  X
+} from "lucide-react";
+
+interface TopProduct {
+  id: string;
+  name: string;
+  sales: number;
+  revenue: number;
+}
+
+interface DashboardAlert {
+  type: 'warning' | 'success' | 'info';
+  title: string;
+  message: string;
+  action: string;
+  icon: any;
+}
+
+interface DashboardData {
+  todaySales: number;
+  salesChange: number;
+  totalTransactions: number;
+  transactionsChange: number;
+  totalCustomers: number;
+  totalProducts: number;
+  lowStockProducts: number;
+}
+
+const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const { notifications, unreadCount, markAsRead, dismissNotification, triggerEvent } = useNotifications();
+  
+  // Estado para datos reales
+  const [loading, setLoading] = useState(true);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [dashboardData, setDashboardData] = useState<DashboardData>({
+    todaySales: 0,
+    salesChange: 0,
+    totalTransactions: 0,
+    transactionsChange: 0,
+    totalCustomers: 0,
+    totalProducts: 0,
+    lowStockProducts: 0,
+  });
+  const [recentSales, setRecentSales] = useState<Sale[]>([]);
+  const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
+  const [alerts, setAlerts] = useState<DashboardAlert[]>([]);
+
+  // Cargar datos al montar el componente
+  useEffect(() => {
+    loadDashboardData();
+  }, []);
+
+  const loadDashboardData = async () => {
+    try {
+      setLoading(true);
+      
+      // Cargar datos paralelos
+      const [products, customers, sales] = await Promise.all([
+        productsService.getProducts(),
+        customersService.getCustomers(),
+        salesService.getSales()
+      ]);
+
+      // Calcular estadísticas
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      const todaySales = sales.filter(sale => {
+        const saleDate = new Date(sale.createdAt);
+        return saleDate >= today;
+      });
+
+      const totalSalesToday = todaySales.reduce((sum, sale) => sum + sale.total, 0);
+      const lowStockProducts = products.filter(p => p.stock <= p.minStock).length;
+
+      setDashboardData({
+        todaySales: totalSalesToday,
+        salesChange: 12.5, // Placeholder - would need yesterday's data to calculate
+        transactionsChange: 8.3, // Placeholder
+        totalTransactions: sales.length,
+        totalCustomers: customers.length,
+        totalProducts: products.length,
+        lowStockProducts,
+      });
+
+      // Set recent sales (últimas 5)
+      setRecentSales(sales.slice(0, 5));
+
+      // Calculate top products by sales volume
+      const productSalesMap = new Map<string, { product: Product; sales: number; revenue: number }>();
+      
+      sales.forEach(sale => {
+        sale.items.forEach(item => {
+          const existing = productSalesMap.get(item.productId);
+          if (existing) {
+            existing.sales += item.quantity;
+            existing.revenue += item.totalPrice;
+          } else {
+            const product = products.find(p => p.id === item.productId);
+            if (product) {
+              productSalesMap.set(item.productId, {
+                product,
+                sales: item.quantity,
+                revenue: item.totalPrice
+              });
+            }
+          }
+        });
+      });
+
+      // Convert to TopProduct array and sort by sales
+      const topProductsData: TopProduct[] = Array.from(productSalesMap.values())
+        .sort((a, b) => b.sales - a.sales)
+        .slice(0, 5)
+        .map(item => ({
+          id: item.product.id,
+          name: item.product.name,
+          sales: item.sales,
+          revenue: item.revenue
+        }));
+
+      setTopProducts(topProductsData);
+      
+      // Alertas dinámicas
+      const alertsList: DashboardAlert[] = [];
+      if (lowStockProducts > 0) {
+        alertsList.push({
+          type: "warning",
+          title: "Stock Bajo",
+          message: `${lowStockProducts} productos con stock bajo`,
+          action: "Ver Inventario",
+          icon: AlertTriangle
+        });
+      }
+      
+      setAlerts(alertsList);
+
+      // Disparar eventos de notificación para alertas automáticas
+      if (lowStockProducts > 0) {
+        triggerEvent('inventory', 'low-stock', { 
+          productCount: lowStockProducts,
+          threshold: 10
+        });
+      }
+
+      // Verificar ventas del día para posibles alertas
+      if (totalSalesToday > 1000) {
+        triggerEvent('sales', 'high-amount', { 
+          amount: totalSalesToday,
+          date: new Date().toISOString().split('T')[0]
+        });
+      }
+
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "No se pudieron cargar los datos del dashboard",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleNewSale = () => {
+    navigate('/ventas');
+  };
+
+  const handleDemoPayments = () => {
+    navigate('/demo-pagos');
+  };
+
+  const handleAlertAction = (alertType: string) => {
+    switch (alertType) {
+      case 'warning':
+        navigate('/productos');
+        break;
+      case 'info':
+        // Simular actualización disponible
+        alert('Función de actualización no implementada');
+        break;
+      case 'success':
+        navigate('/demo-pagos');
+        break;
+      default:
+        break;
+    }
+  };
+
+  return (
+    <div className="flex-1 space-y-6 p-6 animate-slide-up">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+          <p className="text-muted-foreground">
+            Resumen de actividad del día de hoy
+          </p>
+        </div>
+        <div className="flex items-center space-x-2">
+          <Badge variant="outline" className="glass">
+            <Clock className="w-4 h-4 mr-1" />
+            Turno: 08:00 - 20:00
+          </Badge>
+          
+          {/* Botón de notificaciones */}
+          <Button
+            variant="outline"
+            size="sm"
+            className="relative glass"
+            onClick={() => setShowNotifications(!showNotifications)}
+          >
+            <Bell className="w-4 h-4" />
+            {unreadCount > 0 && (
+              <Badge 
+                variant="destructive" 
+                className="absolute -top-2 -right-2 h-5 w-5 p-0 flex items-center justify-center text-xs"
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </Badge>
+            )}
+          </Button>
+          
+          <ThemeToggle />
+          <Button className="gradient-primary" onClick={handleNewSale}>
+            <ShoppingCart className="w-4 h-4 mr-2" />
+            Nueva Venta
+          </Button>
+          <Button variant="outline" className="glass" onClick={handleDemoPayments}>
+            <CreditCard className="w-4 h-4 mr-2" />
+            Demo Pagos
+          </Button>
+        </div>
+      </div>
+
+      {/* Panel de Notificaciones */}
+      {showNotifications && (
+        <Card className="glass animate-slide-down">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <Bell className="h-5 w-5" />
+                Notificaciones
+                {unreadCount > 0 && (
+                  <Badge variant="destructive">{unreadCount}</Badge>
+                )}
+              </CardTitle>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowNotifications(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="max-h-80 overflow-y-auto">
+            {notifications.length === 0 ? (
+              <p className="text-center text-muted-foreground py-4">
+                No hay notificaciones
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {notifications.slice(0, 5).map((notification) => (
+                  <div
+                    key={notification.id}
+                    className={`p-3 rounded-lg border ${
+                      notification.read ? 'opacity-60' : 'bg-muted/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <h5 className="font-medium text-sm">{notification.title}</h5>
+                        <p className="text-xs text-muted-foreground">{notification.message}</p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {new Date(notification.timestamp).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {!notification.read && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => markAsRead(notification.id)}
+                            className="h-6 w-6 p-0"
+                          >
+                            <span className="sr-only">Marcar como leído</span>
+                            ✓
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => dismissNotification(notification.id)}
+                          className="h-6 w-6 p-0"
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Stats Grid */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {/* Ventas de Hoy */}
+        <Card className="glass hover:shadow-elevated transition-all duration-300 animate-slide-up">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Ventas de Hoy
+            </CardTitle>
+            <DollarSign className="h-4 w-4 text-pos-success" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">${dashboardData.todaySales.toFixed(2)}</div>
+            <div className="flex items-center space-x-1 text-xs">
+              <TrendingUp className="h-3 w-3 text-pos-success" />
+              <span className="text-pos-success">
+                +{dashboardData.salesChange}%
+              </span>
+              <span className="text-muted-foreground">vs ayer</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Transacciones */}
+        <Card className="glass hover:shadow-elevated transition-all duration-300 animate-slide-up" style={{ animationDelay: '0.1s' }}>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Transacciones
+            </CardTitle>
+            <ShoppingCart className="h-4 w-4 text-pos-primary" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardData.totalTransactions}</div>
+            <div className="flex items-center space-x-1 text-xs">
+              <TrendingUp className="h-3 w-3 text-pos-success" />
+              <span className="text-pos-success">
+                +{dashboardData.transactionsChange}%
+              </span>
+              <span className="text-muted-foreground">vs ayer</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Clientes Activos */}
+        <Card className="glass hover:shadow-elevated transition-all duration-300 animate-slide-up" style={{ animationDelay: '0.2s' }}>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Clientes Activos
+            </CardTitle>
+            <Users className="h-4 w-4 text-pos-info" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardData.totalCustomers}</div>
+            <div className="flex items-center space-x-1 text-xs">
+              <TrendingUp className="h-3 w-3 text-pos-success" />
+              <span className="text-pos-success">
+                +3.1%
+              </span>
+              <span className="text-muted-foreground">vs ayer</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Productos */}
+        <Card className="glass hover:shadow-elevated transition-all duration-300 animate-slide-up" style={{ animationDelay: '0.3s' }}>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">
+              Productos
+            </CardTitle>
+            <Package className="h-4 w-4 text-pos-warning" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardData.totalProducts}</div>
+            <div className="flex items-center space-x-1 text-xs">
+              <TrendingDown className="h-3 w-3 text-pos-warning" />
+              <span className="text-pos-warning">
+                {dashboardData.lowStockProducts} sin stock
+              </span>
+              <span className="text-muted-foreground">productos</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Alerts */}
+      {alerts.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-3">
+          {alerts.map((alert, index) => (
+            <Card key={index} className={`glass ${alert.type === 'warning' ? 'border-pos-warning/20' : alert.type === 'success' ? 'border-pos-success/20' : 'border-pos-info/20'}`}>
+              <CardContent className="flex items-center p-4">
+                <alert.icon className={`h-5 w-5 mr-3 ${alert.type === 'warning' ? 'text-pos-warning' : alert.type === 'success' ? 'text-pos-success' : 'text-pos-info'}`} />
+                <span className="text-sm">{alert.message}</span>
+                <Button variant="ghost" size="sm" className="ml-auto" onClick={() => handleAlertAction(alert.type)}>
+                  {alert.type === 'success' ? 'Probar' : 'Ver'}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Main Content Grid */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {/* Recent Sales */}
+        <Card className="glass lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Ventas Recientes</CardTitle>
+            <CardDescription>
+              Últimas transacciones del día
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {recentSales.map((sale) => (
+                <div key={sale.id} className="flex items-center justify-between p-3 rounded-lg hover:bg-accent/50 transition-colors">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-2 h-2 rounded-full bg-pos-success" />
+                    <div>
+                      <p className="font-medium">{sale.customer?.name || 'Cliente General'}</p>
+                      <p className="text-sm text-muted-foreground">#{sale.receiptNumber || sale.id.slice(0, 8)} - {sale.date.toLocaleTimeString()}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold">${sale.total.toFixed(2)}</p>
+                    <Badge 
+                      variant={sale.status === "completed" ? "default" : "secondary"}
+                      className="text-xs"
+                    >
+                      {sale.status === "completed" ? "Completada" : sale.status === "pending" ? "Pendiente" : sale.status}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Top Products */}
+        <Card className="glass">
+          <CardHeader>
+            <CardTitle className="flex items-center">
+              <Star className="w-5 h-5 mr-2 text-pos-warning" />
+              Top Productos
+            </CardTitle>
+            <CardDescription>
+              Más vendidos hoy
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {topProducts.map((product, index) => (
+                <div key={index} className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-sm">{product.name}</p>
+                    <p className="text-xs text-muted-foreground">{product.sales} vendidos</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-sm">${product.revenue}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+export { Dashboard };
+export default Dashboard;

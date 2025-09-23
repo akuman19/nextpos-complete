@@ -1,0 +1,64 @@
+{
+  "currencies": [
+    {
+      "code": "USD",
+      "name": "Dólar Estadounidense",
+      "symbol": "$",
+      "symbolPosition": "before",
+      "decimalPlaces": 2,
+      "thousandsSeparator": ",",
+      "decimalSeparator": ".",
+      "isActive": true,
+      "exchangeRate": 1.0,
+      "country": "US",
+      "flag": "🇺🇸"
+    },
+    {
+      "code": "EUR",
+      "name": "Euro",
+      "symbol": "€",
+      "symbolPosition": "after",
+      "decimalPlaces": 2,
+      "thousandsSeparator": ".",
+      "decimalSeparator": ",",
+      "isActive": true,
+      "exchangeRate": 0.85,
+      "country": "EU",
+      "flag": "🇪🇺"
+    },
+    {
+      "code": "MXN",
+      "name": "Peso Mexicano",
+      "symbol": "$",
+      "symbolPosition": "before",
+      "decimalPlaces": 2,
+      "thousandsSeparator": ",",
+      "decimalSeparator": ".",
+      "isActive": true,
+      "exchangeRate": 17.5,
+      "country": "MX",
+      "flag": "🇲🇽"
+    },
+    {
+      "code": "COP",
+      "name": "Peso Colombiano",
+      "symbol": "$",
+      "symbolPosition": "before",
+      "decimalPlaces": 0,
+      "thousandsSeparator": ".",
+      "decimalSeparator": ",",
+      "isActive": true,
+      "exchangeRate": 4200.0,
+      "country": "CO",
+      "flag": "🇨🇴"
+    }
+  ],
+  "configuration": {
+    "baseCurrency": "USD",
+    "defaultCurrency": "USD",
+    "autoUpdateRates": false,
+    "updateInterval": 60,
+    "showCurrencySelector": true,
+    "roundingMethod": "round"
+  }
+}
