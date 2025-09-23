@@ -1,86 +1,201 @@
-# NextPOS - Sistema de Punto de Venta
+# 🚀 NextPOS - Sistema de Punto de Venta Completo
 
-Sistema de punto de venta moderno y completo desarrollado con React, TypeScript y Firebase.
+Un sistema de punto de venta moderno y completo desarrollado con **React + TypeScript + Firebase**, con todas las funcionalidades empresariales implementadas.
 
-## Características Principales
+## ✨ Características Principales
 
-- 🛒 **Gestión de Ventas**: Procesamiento de ventas con múltiples métodos de pago
-- 📦 **Control de Inventario**: Gestión completa de productos y stock
-- 👥 **Gestión de Clientes**: Base de datos de clientes con historial de compras
-- 📊 **Reportes y Analytics**: Reportes detallados y análisis de ventas
-- 🖨️ **Impresión Térmica**: Soporte completo para impresoras térmicas
-- 💳 **Pagos Múltiples**: Efectivo, tarjetas, y pagos mixtos
-- 🔐 **Sistema de Usuarios**: Roles y permisos granulares
-- 📱 **Interfaz Responsiva**: Optimizado para dispositivos móviles y tablets
+### � **Sistema de Autenticación Completo**
+- ✅ **Firebase Auth Real** integrado
+- ✅ **Gestión granular de roles y permisos**
+- ✅ **Sesiones activas en tiempo real**
+- ✅ **Recuperación de contraseñas por email**
+- ✅ **Auditoría y logs de seguridad**
+- ✅ **6 roles predefinidos** (Super Admin, Admin, Gerente, Cajero, etc.)
 
-## Project info
+### 🌐 **Editor de Traducciones i18n**
+- ✅ **Sistema completo de internacionalización**
+- ✅ **Editor en tiempo real**
+- ✅ **Exportar/Importar traducciones**
+- ✅ **Múltiples idiomas soportados**
+- ✅ **Gestión de namespace por módulos**
 
-**URL**: https://lovable.dev/projects/a38ec9f6-39db-47cd-9641-61f6f29ecbaa
+### 🖨️ **Configuración Avanzada de Impresoras**
+- ✅ **Detección automática de impresoras**
+- ✅ **Soporte USB, Red, Bluetooth, Serie**
+- ✅ **Preview de impresión en tiempo real**
+- ✅ **Gestión de drivers avanzada**
+- ✅ **Plantillas de recibos personalizables**
 
-## How can I edit this code?
+### 🔔 **Sistema de Notificaciones Push Reales**
+- ✅ **Notificaciones del navegador**
+- ✅ **Alertas automáticas de inventario**
+- ✅ **Configuración de umbrales personalizables**
+- ✅ **Integración con eventos del sistema**
+- ✅ **Múltiples canales de notificación**
 
-There are several ways of editing your application.
+### 💾 **Respaldos y Restauración Avanzados**
+- ✅ **Programación automática de backups**
+- ✅ **Compresión y versionado**
+- ✅ **Restauración selectiva**
+- ✅ **Retención automática de archivos**
+- ✅ **Monitoreo de espacio de almacenamiento**
 
-**Use Lovable**
+### 👥 **Gestión Completa de Usuarios**
+- ✅ **CRUD completo de usuarios**
+- ✅ **Asignación dinámica de roles**
+- ✅ **Monitoreo de sesiones activas**
+- ✅ **Bloqueo/desbloqueo de cuentas**
+- ✅ **Finalización remota de sesiones**
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/a38ec9f6-39db-47cd-9641-61f6f29ecbaa) and start prompting.
+## 🛠️ Tecnologías Utilizadas
 
-Changes made via Lovable will be committed automatically to this repo.
+- **Frontend**: React 18 + TypeScript + Vite
+- **UI Framework**: TailwindCSS + Shadcn/ui
+- **Backend**: Firebase Auth + Firestore
+- **Icons**: Lucide React
+- **Build Tool**: Vite
+- **Package Manager**: Bun
 
-**Use your preferred IDE**
+## 🚀 Instalación y Configuración
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+### Prerrequisitos
+- Node.js 18+ o Bun
+- Cuenta de Firebase
+- Git
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+### 1. Clonar el repositorio
+```bash
+git clone https://github.com/tu-usuario/nextpos.git
+cd nextpos
 ```
 
-**Edit a file directly in GitHub**
+### 2. Instalar dependencias
+```bash
+# Con Bun (recomendado)
+bun install
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+# Con npm
+npm install
+```
 
-**Use GitHub Codespaces**
+### 3. Configurar Firebase
+1. Crear proyecto en [Firebase Console](https://console.firebase.google.com)
+2. Habilitar Authentication y Firestore
+3. Copiar configuración de Firebase
+4. Crear archivo `src/config/firebase.ts`:
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+```typescript
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
 
-## What technologies are used for this project?
+const firebaseConfig = {
+  apiKey: "tu-api-key",
+  authDomain: "tu-proyecto.firebaseapp.com",
+  projectId: "tu-proyecto-id",
+  storageBucket: "tu-proyecto.appspot.com",
+  messagingSenderId: "123456789",
+  appId: "tu-app-id"
+};
 
-This project is built with:
+const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+```
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+### 4. Ejecutar el proyecto
+```bash
+# Desarrollo
+bun run dev
 
-## How can I deploy this project?
+# Producción
+bun run build
+bun run preview
+```
 
-Simply open [Lovable](https://lovable.dev/projects/a38ec9f6-39db-47cd-9641-61f6f29ecbaa) and click on Share -> Publish.
+## 📱 Uso del Sistema
 
-## Can I connect a custom domain to my Lovable project?
+### Acceso Inicial
+1. **Primera ejecución**: Se crea automáticamente un usuario Super Admin
+2. **Login**: Use las credenciales generadas
+3. **Configuración**: Acceda a Configuración para personalizar el sistema
 
-Yes, you can!
+### Módulos Principales
+- **🏪 Dashboard**: Resumen general y métricas
+- **💰 Ventas**: Procesamiento de transacciones
+- **📦 Productos**: Gestión de inventario
+- **👥 Clientes**: Base de datos de clientes
+- **📊 Reportes**: Analíticas y reportes
+- **💳 Pagos**: Gestión de métodos de pago
+- **⚙️ Configuración**: Administración completa del sistema
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## 🔧 Configuración Avanzada
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+### Autenticación
+- **Ubicación**: Configuración > Autenticación
+- **Funciones**: Gestión de usuarios, roles, permisos, sesiones
+
+### Notificaciones
+- **Ubicación**: Configuración > Notificaciones
+- **Funciones**: Configurar alertas, umbrales, canales
+
+### Impresoras
+- **Ubicación**: Configuración > Impresoras
+- **Funciones**: Detectar, configurar, probar impresoras
+
+### Traducciones
+- **Ubicación**: Configuración > Traducciones
+- **Funciones**: Editar textos, exportar/importar idiomas
+
+### Respaldos
+- **Ubicación**: Configuración > Respaldos
+- **Funciones**: Programar, ejecutar, restaurar backups
+
+## 📊 Arquitectura del Proyecto
+
+```
+src/
+├── components/          # Componentes React
+│   ├── ui/             # Componentes de UI base
+│   └── pos/            # Módulos específicos del POS
+├── services/           # Servicios de negocio
+│   ├── authService.ts          # Autenticación
+│   ├── firebaseAuthService.ts  # Firebase Auth
+│   ├── sessionService.ts       # Sesiones
+│   ├── notificationService.ts  # Notificaciones
+│   ├── backupService.ts        # Respaldos
+│   └── thermalPrinter.ts       # Impresoras
+├── hooks/              # Custom hooks
+├── types/              # Definiciones TypeScript
+├── config/             # Configuraciones
+└── lib/                # Utilidades
+```
+
+## 🔒 Seguridad
+
+- **Firebase Auth**: Autenticación segura
+- **Roles granulares**: Control de acceso detallado
+- **Sesiones monitoreadas**: Seguimiento en tiempo real
+- **Auditoría completa**: Logs de todas las acciones
+- **Encriptación**: Datos protegidos en tránsito y reposo
+
+## 📜 Estado de Implementación
+
+### ✅ Completamente Funcional
+- 🔐 Sistema de Autenticación con Firebase Auth
+- 🌐 Editor de Traducciones i18n
+- 🖨️ Configuración Avanzada de Impresoras
+- 🔔 Sistema de Notificaciones Push
+- 💾 Respaldos y Restauración
+- 👥 Gestión de Usuarios y Roles
+
+### 📈 Funcionalidades Base
+- 💰 Módulo de Ventas
+- 📦 Gestión de Productos
+- 👥 Gestión de Clientes
+- 📊 Reportes Básicos
+- 💳 Gestión de Pagos
+
+---
+
+**NextPOS** - El sistema de punto de venta más completo para tu negocio 🚀
