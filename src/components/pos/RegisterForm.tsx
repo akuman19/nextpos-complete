@@ -5,7 +5,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { useAuth } from '../../hooks/useAuth';
+import { firebaseAuthService } from '../../services/firebaseAuthService';
 import { 
   Eye, 
   EyeOff, 
@@ -19,7 +19,7 @@ import {
   UserCheck
 } from 'lucide-react';
 
-interface RegisterData {
+interface RegisterFormData {
   name: string;
   email: string;
   password: string;
@@ -37,10 +37,10 @@ const RegisterForm: React.FC<RegisterFormProps> = ({
   onSuccess, 
   onBackToLogin 
 }) => {
-  const { register, isLoading } = useAuth();
+  const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [formData, setFormData] = useState<RegisterData>({
+  const [formData, setFormData] = useState<RegisterFormData>({
     name: '',
     email: '',
     password: '',
@@ -105,10 +105,20 @@ const RegisterForm: React.FC<RegisterFormProps> = ({
       return;
     }
 
+    setIsLoading(true);
+
     try {
-      // En un sistema real, esto llamaría al servicio de registro
-      // Por ahora, simularemos el registro
-      await simulateRegister(formData);
+      // 🔥 AHORA ES 100% REAL - Conectado con Firebase Auth
+      await firebaseAuthService.register({
+        username: formData.email.split('@')[0],
+        email: formData.email,
+        password: formData.password,
+        confirmPassword: formData.confirmPassword,
+        firstName: formData.name.split(' ')[0],
+        lastName: formData.name.split(' ')[1] || '',
+        roleId: formData.role,
+        phoneNumber: formData.phone
+      });
       setSuccess(true);
       
       // Redirigir al login después de 3 segundos
@@ -117,32 +127,15 @@ const RegisterForm: React.FC<RegisterFormProps> = ({
       }, 3000);
     } catch (error: any) {
       setFormErrors({ general: error.message || 'Error al crear la cuenta' });
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // Simulación del registro (en producción se conectaría con Firebase Auth)
-  const simulateRegister = async (data: RegisterData): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        // Simular validación de email existente
-        if (data.email === 'admin@nextpos.com') {
-          reject(new Error('Este email ya está registrado'));
-          return;
-        }
-        
-        console.log('Usuario registrado:', {
-          name: data.name,
-          email: data.email,
-          role: data.role,
-          phone: data.phone
-        });
-        
-        resolve();
-      }, 2000);
-    });
-  };
+  // ELIMINADO - Ya no necesitamos simulación
+  // Firebase Auth Service maneja todo el registro real
 
-  const handleInputChange = (field: keyof RegisterData, value: string) => {
+  const handleInputChange = (field: keyof RegisterFormData, value: string) => {
     setFormData(prev => ({
       ...prev,
       [field]: value

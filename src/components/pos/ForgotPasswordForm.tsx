@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Key
 } from 'lucide-react';
+import { firebaseAuthService } from '../../services/firebaseAuthService';
 
 interface ForgotPasswordFormProps {
   onSuccess?: () => void;
@@ -49,8 +50,8 @@ const ForgotPasswordForm: React.FC<ForgotPasswordFormProps> = ({
     setError('');
 
     try {
-      // Simular envío de email de recuperación
-      await simulatePasswordReset(email);
+      // 🔥 AHORA ES 100% REAL - Conectado con Firebase Auth
+      await firebaseAuthService.requestPasswordReset({ email });
       setSuccess(true);
     } catch (error: any) {
       setError(error.message || 'Error al enviar el email de recuperación');
@@ -59,28 +60,8 @@ const ForgotPasswordForm: React.FC<ForgotPasswordFormProps> = ({
     }
   };
 
-  // Simulación del envío de email (en producción se conectaría con Firebase Auth)
-  const simulatePasswordReset = async (email: string): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        // Simular diferentes casos
-        const demoEmails = [
-          'admin@nextpos.com',
-          'manager@nextpos.com',
-          'cashier@nextpos.com'
-        ];
-
-        if (demoEmails.includes(email)) {
-          console.log('Email de recuperación enviado a:', email);
-          resolve();
-        } else {
-          // Para fines de demo, también aceptamos otros emails
-          console.log('Email de recuperación enviado a:', email);
-          resolve();
-        }
-      }, 2000);
-    });
-  };
+  // ELIMINADO - Ya no necesitamos simulación
+  // const simulatePasswordReset = async (email: string): Promise<void> => {
 
   const handleEmailChange = (value: string) => {
     setEmail(value);
