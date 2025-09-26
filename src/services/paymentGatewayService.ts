@@ -330,7 +330,7 @@ export class PayPalGateway extends PaymentGateway {
       if (typeof window !== 'undefined') {
         const script = document.createElement('script');
         const environment = this.isProduction() ? 'production' : 'sandbox';
-        script.src = `https://www.paypal.com/sdk/js?client-id=${this.config.clientId}&currency=${this.config.currency || 'USD'}&intent=capture&environment=${environment}`;
+        script.src = `https://www.paypal.com/sdk/js?client-id=${this.config.clientId}&currency=USD&intent=capture&environment=${environment}`;
         document.head.appendChild(script);
 
         await new Promise((resolve) => {

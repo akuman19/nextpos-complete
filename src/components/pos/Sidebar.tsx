@@ -130,6 +130,12 @@ const navigationGroups = [
         icon: Split,
         permission: { resource: "sales", action: "create" }
       },
+      { 
+        name: "Pagos Reales", 
+        href: "/pagos-reales", 
+        icon: CreditCard,
+        permission: { resource: "sales", action: "create" }
+      },
     ]
   },
   {

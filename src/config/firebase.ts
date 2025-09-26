@@ -9,13 +9,13 @@ import { getFunctions } from "firebase/functions";
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
-  apiKey: "AIzaSyAfdu_2oKhMaj9QENCwSqto8hsMO0223Ac",
-  authDomain: "sistema-pos-f4d23.firebaseapp.com",
-  projectId: "sistema-pos-f4d23",
-  storageBucket: "sistema-pos-f4d23.firebasestorage.app",
-  messagingSenderId: "364654338800",
-  appId: "1:364654338800:web:8e72a42d7c3a6120ac1835",
-  measurementId: "G-CCWMMKG6R4"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAfdu_2oKhMaj9QENCwSqto8hsMO0223Ac",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "sistema-pos-f4d23.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "sistema-pos-f4d23",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "sistema-pos-f4d23.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "364654338800",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:364654338800:web:8e72a42d7c3a6120ac1835",
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-CCWMMKG6R4"
 };
 
 // Initialize Firebase

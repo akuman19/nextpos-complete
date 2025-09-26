@@ -23,6 +23,7 @@ import AdvancedInventoryModule from './components/pos/AdvancedInventoryModule';
 import BarcodeScannerModule from './components/pos/BarcodeScannerModule';
 import ReceptionModule from './components/pos/ReceptionModule';
 import { PaymentSystemDemo } from "./components/pos/PaymentSystemDemo";
+import { RealPaymentModule } from "./components/pos/RealPaymentModule";
 import WebhookManagementModule from "./components/pos/WebhookManagementModule";
 import { POSLayout } from "./components/pos/POSLayout";
 import { PrinterConfigurationModule } from "./components/pos/PrinterConfigurationModule";
@@ -192,6 +193,14 @@ const App = () => (
             element={
               <POSLayout>
                 <PaymentSystemDemo />
+              </POSLayout>
+            } 
+          />
+          <Route 
+            path="/pagos-reales" 
+            element={
+              <POSLayout>
+                <RealPaymentModule />
               </POSLayout>
             } 
           />
