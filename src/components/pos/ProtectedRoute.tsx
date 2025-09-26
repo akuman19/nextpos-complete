@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import LoginForm from './LoginForm';
+import AuthManager from './AuthManager';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Loader2, AlertTriangle, Shield } from 'lucide-react';
 
@@ -43,7 +43,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   // Verificar autenticación requerida
   if (requireAuth && !isAuthenticated) {
-    return fallback || <LoginForm onSuccess={() => window.location.reload()} />;
+    return fallback || <AuthManager onSuccess={() => window.location.reload()} />;
   }
 
   // Verificar si es admin only
