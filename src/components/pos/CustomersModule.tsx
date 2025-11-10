@@ -105,10 +105,131 @@ export function CustomersModule() {
                 Administra tu base de datos de clientes y programas de fidelización
               </p>
             </div>
-            <Button className="gradient-primary">
-              <Plus className="w-4 h-4 mr-2" />
-              Nuevo Cliente
-            </Button>
+            <Dialog open={isAddingCustomer} onOpenChange={setIsAddingCustomer}>
+              <DialogTrigger asChild>
+                <Button className="gradient-primary">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Nuevo Cliente
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-2xl glass">
+                <DialogHeader>
+                  <DialogTitle>Agregar Nuevo Cliente</DialogTitle>
+                  <DialogDescription>
+                    Completa la información del cliente
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={async (e) => {
+                  e.preventDefault();
+                  const formData = new FormData(e.currentTarget);
+                  const name = formData.get('name') as string;
+                  const phone = formData.get('phone') as string;
+                  
+                  if (!name || !phone) {
+                    toast({
+                      title: "❌ Campos requeridos",
+                      description: "Por favor completa el nombre y teléfono",
+                      variant: "destructive",
+                    });
+                    return;
+                  }
+
+                  try {
+                    setLoading(true);
+                    await customersService.createCustomer({
+                      name,
+                      email: formData.get('email') as string || undefined,
+                      phone,
+                      type: formData.get('type') as 'regular' | 'vip' | 'wholesale' || 'regular',
+                      address: formData.get('address') as string || undefined,
+                      taxId: formData.get('idNumber') as string || undefined,
+                      notes: formData.get('notes') as string || undefined,
+                      isActive: true,
+                      points: 0,
+                      totalSpent: 0,
+                      visits: 0,
+                      registeredAt: new Date(),
+                    });
+                    
+                    toast({
+                      title: "✅ Cliente creado",
+                      description: `${name} ha sido agregado exitosamente.`,
+                    });
+                    setIsAddingCustomer(false);
+                    e.currentTarget.reset();
+                    await loadCustomers();
+                  } catch (error) {
+                    console.error('Error creating customer:', error);
+                    toast({
+                      title: "❌ Error",
+                      description: "No se pudo crear el cliente. Por favor intenta de nuevo.",
+                      variant: "destructive",
+                    });
+                  } finally {
+                    setLoading(false);
+                  }
+                }}>
+                  <div className="space-y-4 py-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label htmlFor="name">Nombre Completo *</Label>
+                        <Input id="name" name="name" placeholder="Juan Pérez" required />
+                      </div>
+                      <div>
+                        <Label htmlFor="email">Email</Label>
+                        <Input id="email" name="email" type="email" placeholder="juan@ejemplo.com" />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label htmlFor="phone">Teléfono *</Label>
+                        <Input id="phone" name="phone" placeholder="+57 300 123 4567" required />
+                      </div>
+                      <div>
+                        <Label htmlFor="type">Tipo de Cliente</Label>
+                        <select 
+                          id="type" 
+                          name="type" 
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          defaultValue="regular"
+                        >
+                          <option value="regular">Regular</option>
+                          <option value="vip">VIP</option>
+                          <option value="wholesale">Mayorista</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <Label htmlFor="address">Dirección</Label>
+                      <Textarea id="address" name="address" placeholder="Calle 123 #45-67" rows={2} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label htmlFor="city">Ciudad</Label>
+                        <Input id="city" name="city" placeholder="Bogotá" />
+                      </div>
+                      <div>
+                        <Label htmlFor="idNumber">Documento</Label>
+                        <Input id="idNumber" name="idNumber" placeholder="CC 1234567890" />
+                      </div>
+                    </div>
+                    <div>
+                      <Label htmlFor="notes">Notas</Label>
+                      <Textarea id="notes" name="notes" placeholder="Información adicional del cliente" rows={2} />
+                    </div>
+                    <div className="flex justify-end space-x-2 pt-4">
+                      <Button type="button" variant="outline" onClick={() => setIsAddingCustomer(false)}>
+                        Cancelar
+                      </Button>
+                      <Button type="submit" className="gradient-primary" disabled={loading}>
+                        <Plus className="w-4 h-4 mr-2" />
+                        {loading ? 'Creando...' : 'Crear Cliente'}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
           </div>
 
           <div className="grid gap-6 md:grid-cols-4">

@@ -79,10 +79,10 @@ export interface RegisterData {
 
 export interface AuthResponse {
   user: User;
-  firebaseUser: FirebaseUser;
+  firebaseUser?: FirebaseUser;
   token: string;
-  expiresIn: number;
-  refreshToken: string;
+  expiresIn?: number;
+  refreshToken?: string;
 }
 
 export interface SessionInfo {

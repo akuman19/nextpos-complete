@@ -141,6 +141,12 @@ export interface Product {
   trackBatches: boolean;
   batches: ProductBatch[];
   
+  // Fechas de vencimiento (agregado para control simple)
+  hasExpirationDate: boolean;
+  expirationDate?: Date;
+  manufacturingDate?: Date;
+  daysToExpireAlert?: number; // Días antes de vencer para mostrar alerta (default: 7)
+  
   // Imágenes y multimedia
   images: string[];
   thumbnail?: string;

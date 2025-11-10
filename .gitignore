@@ -12,6 +12,29 @@ dist
 dist-ssr
 *.local
 
+# Electron
+release/
+*.exe
+*.dmg
+*.AppImage
+*.deb
+electron-dist/
+.cache/
+
+# Datos locales y temporales
+*.sqlite
+*.sqlite-journal
+*.db
+*.db-journal
+test-results.json
+coverage/
+
+# Variables de entorno
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

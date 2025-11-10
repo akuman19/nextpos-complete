@@ -1,3 +1,9 @@
+/**
+ * NextPOS - Sistema de Punto de Venta Completo
+ * © 2025 Mauricio Vargas. Todos los derechos reservados.
+ * Desarrollado por Mauricio Vargas
+ */
+
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sidebar } from "./Sidebar";
@@ -24,6 +30,10 @@ import {
   Clock,
   Bell
 } from 'lucide-react';
+import { KeyboardShortcutsHelp, KeyboardShortcutIndicator } from "./KeyboardShortcutsHelp";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { InitialCashDialog } from "./InitialCashDialog";
+import AuditStatusIndicator from "../AuditStatusIndicator";
 
 interface POSLayoutProps {
   children: React.ReactNode;
@@ -33,6 +43,9 @@ interface POSLayoutProps {
 const TopBar: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  // Habilitar atajos de teclado globales
+  useKeyboardShortcuts({ enabled: true });
 
   const handleLogout = async () => {
     try {
@@ -67,9 +80,13 @@ const TopBar: React.FC = () => {
         <Badge variant="outline" className="text-xs">
           v2.0.0
         </Badge>
+        <KeyboardShortcutIndicator />
       </div>
 
       <div className="flex items-center space-x-4">
+        {/* Ayuda de atajos */}
+        <KeyboardShortcutsHelp />
+        
         {/* Notificaciones */}
         <Button variant="ghost" size="sm">
           <Bell className="h-4 w-4" />
@@ -147,6 +164,9 @@ function POSLayoutContent({ children }: POSLayoutProps) {
   return (
     <ProtectedRoute requireAuth={true}>
       <div className="flex min-h-screen w-full bg-background">
+        {/* Diálogo de monto inicial - Se muestra automáticamente si es necesario */}
+        <InitialCashDialog />
+        
         <Sidebar />
         <div className={cn(
           "flex-1 min-h-screen transition-all duration-300 flex flex-col",
@@ -156,7 +176,16 @@ function POSLayoutContent({ children }: POSLayoutProps) {
           <main className="flex-1 overflow-auto">
             {children}
           </main>
+          <footer className="border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 py-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>NextPOS © 2025 Mauricio Vargas. Todos los derechos reservados.</span>
+              <span>v1.0.0</span>
+            </div>
+          </footer>
         </div>
+        
+        {/* Indicador de auditoría flotante */}
+        <AuditStatusIndicator />
       </div>
     </ProtectedRoute>
   );

@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
+import { eventBus, SystemEvents } from "@/services/eventBus";
+import { advancedInventoryService } from "@/services/advancedInventoryService";
 import {
   Dialog,
   DialogContent,
@@ -95,6 +97,29 @@ export function AdvancedSearchAndBarcode({
   useEffect(() => {
     performSearch();
   }, [searchQuery, filters, products]);
+  
+  // ✅ Escuchar eventos de productos y códigos de barras
+  useEffect(() => {
+    const unsubscribers = [
+      eventBus.on(SystemEvents.PRODUCT_ADDED, performSearch),
+      eventBus.on(SystemEvents.PRODUCT_UPDATED, performSearch),
+      eventBus.on(SystemEvents.PRODUCT_DELETED, performSearch),
+      eventBus.on(SystemEvents.STOCK_UPDATED, performSearch),
+      eventBus.on(SystemEvents.BARCODE_ASSIGNED, handleBarcodeAssigned),
+    ];
+    
+    return () => {
+      unsubscribers.forEach(unsub => unsub());
+    };
+  }, []);
+  
+  const handleBarcodeAssigned = (data: { productId: string; barcode: string }) => {
+    performSearch();
+    toast({
+      title: "Código de barras asignado",
+      description: `Nuevo código: ${data.barcode}`,
+    });
+  };
 
   // Función de búsqueda avanzada
   const performSearch = () => {
@@ -245,20 +270,73 @@ export function AdvancedSearchAndBarcode({
 
   // Función para buscar por código de barras
   const searchByBarcode = (barcode: string) => {
+    // ✅ Emitir evento de escaneo
+    eventBus.emit(SystemEvents.BARCODE_SCANNED, { barcode });
+    
     const product = products.find(p => 
       p.barcode === barcode || 
       p.variants?.some(v => v.barcode === barcode)
     );
 
     if (product) {
+      // ✅ Verificar si tiene sistema de lotes activado
+      if (product.trackBatches) {
+        const batches = advancedInventoryService.getBatchesByProduct(product.id);
+        
+        // ✅ Verificar lotes vencidos
+        const expiredBatches = batches.filter(b => 
+          b.expirationDate && b.expirationDate < new Date()
+        );
+        
+        if (expiredBatches.length > 0) {
+          toast({
+            title: "⚠️ ADVERTENCIA: Lotes vencidos",
+            description: `Este producto tiene ${expiredBatches.length} lote(s) vencido(s). Revisar inventario antes de vender.`,
+            variant: "destructive"
+          });
+        }
+        
+        // ✅ Verificar lotes próximos a vencer (7 días)
+        const soonToExpire = batches.filter(b => {
+          if (!b.expirationDate) return false;
+          const daysUntilExpiration = Math.ceil(
+            (b.expirationDate.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)
+          );
+          return daysUntilExpiration > 0 && daysUntilExpiration <= 7;
+        });
+        
+        if (soonToExpire.length > 0) {
+          toast({
+            title: "⚠️ Próximo a vencer",
+            description: `${soonToExpire.length} lote(s) vencen en menos de 7 días`,
+            variant: "default"
+          });
+        }
+        
+        // ✅ Mostrar información de lotes disponibles
+        const availableBatches = batches.filter(b => 
+          b.status === 'active' && 
+          (!b.expirationDate || b.expirationDate > new Date())
+        );
+        
+        const totalAvailableStock = availableBatches.reduce((sum, b) => sum + b.quantity, 0);
+        
+        toast({
+          title: "✅ Producto encontrado",
+          description: `${product.name} - $${product.price}\nLotes disponibles: ${availableBatches.length} (${totalAvailableStock} unidades)`
+        });
+      } else {
+        // Producto sin sistema de lotes
+        toast({
+          title: "✅ Producto encontrado",
+          description: `${product.name} - $${product.price}\nStock: ${product.stock} unidades`
+        });
+      }
+      
       onProductSelect(product);
-      toast({
-        title: "Producto encontrado",
-        description: `${product.name} - $${product.price}`
-      });
     } else {
       toast({
-        title: "Producto no encontrado",
+        title: "❌ Producto no encontrado",
         description: `No se encontró ningún producto con el código: ${barcode}`,
         variant: "destructive"
       });

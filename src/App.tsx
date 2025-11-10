@@ -1,8 +1,14 @@
+/**
+ * NextPOS - Sistema de Punto de Venta Completo
+ * © 2025 Mauricio Vargas. Todos los derechos reservados.
+ * Desarrollado por Mauricio Vargas
+ */
+
 import { Toaster } from "./components/ui/toaster";
 import { Toaster as Sonner } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { HashRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { SalesModule } from "./components/pos/SalesModule";
@@ -19,8 +25,7 @@ import AuditModule from "./components/pos/AuditModule";
 import HardwareModule from "./components/pos/HardwareModule";
 import ConfigurationModule from "./components/pos/ConfigurationModule";
 import { Dashboard } from "./components/pos/Dashboard";
-import AdvancedInventoryModule from './components/pos/AdvancedInventoryModule';
-import BarcodeScannerModule from './components/pos/BarcodeScannerModule';
+import BarcodeModule from './components/pos/BarcodeModule';
 import ReceptionModule from './components/pos/ReceptionModule';
 import { PaymentSystemDemo } from "./components/pos/PaymentSystemDemo";
 import { RealPaymentModule } from "./components/pos/RealPaymentModule";
@@ -30,17 +35,32 @@ import { PrinterConfigurationModule } from "./components/pos/PrinterConfiguratio
 import { ReceiptTemplateEditor } from "./components/pos/ReceiptTemplateEditor";
 import { ThemeProvider } from "./components/theme-provider";
 import { UserProfileModule } from "./components/pos/UserProfileModule";
+import UsersModule from "./components/pos/UsersModule";
+import { ElectronSetupWrapper } from "./components/pos/ElectronSetupWrapper";
+import { CashSessionProvider } from "./contexts/CashSessionContext";
+import { initializeAuditSystem } from "./utils/auditInitializer";
+import { setupGlobalAuditInterceptors } from "./hooks/useAuditIntegration";
 
 const queryClient = new QueryClient();
+
+// Inicializar sistema de auditoría al cargar la aplicación
+if (typeof window !== 'undefined') {
+  setupGlobalAuditInterceptors();
+  setTimeout(() => {
+    initializeAuditSystem();
+  }, 1000);
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <BrowserRouter>
-          <Routes>
+      <CashSessionProvider>
+        <ElectronSetupWrapper>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner />
+            <HashRouter>
+              <Routes>
           <Route path="/" element={<Index />} />
           <Route 
             path="/ventas" 
@@ -66,6 +86,7 @@ const App = () => (
               </POSLayout>
             } 
           />
+
           <Route 
             path="/pagos" 
             element={
@@ -159,21 +180,11 @@ const App = () => (
             } 
           />
           <Route 
-            path="/inventario-avanzado" 
-            element={
-              <POSLayout>
-                <div className="p-6">
-                  <AdvancedInventoryModule />
-                </div>
-              </POSLayout>
-            } 
-          />
-          <Route 
             path="/escaner" 
             element={
               <POSLayout>
                 <div className="p-6">
-                  <BarcodeScannerModule mode="general" />
+                  <BarcodeModule mode="general" />
                 </div>
               </POSLayout>
             } 
@@ -238,10 +249,12 @@ const App = () => (
           />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
-      </TooltipProvider>
-    </ThemeProvider>
+            </Routes>
+          </HashRouter>
+        </TooltipProvider>
+      </ElectronSetupWrapper>
+    </CashSessionProvider>
+  </ThemeProvider>
   </QueryClientProvider>
 );
 

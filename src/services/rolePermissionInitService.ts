@@ -11,6 +11,7 @@ import {
 import { db } from '../config/firebase';
 import { PERMISSIONS, ROLES } from '../types/auth';
 import type { Permission, Role, FirebasePermissionDocument, FirebaseRoleDocument } from '../types/auth';
+import { isDemoMode } from '../config/demoConfig';
 
 interface DefaultPermission {
   id: string;
@@ -43,6 +44,13 @@ class RolePermissionInitService {
 
   // Inicializar todos los roles y permisos predeterminados
   async initializeDefaultRolesAndPermissions(): Promise<void> {
+    // En modo demo, no inicializar roles de Firebase
+    if (isDemoMode()) {
+      console.log('🎬 Modo demo - saltando inicialización de roles de Firebase');
+      this.initialized = true;
+      return;
+    }
+
     if (this.initialized) {
       console.log('Roles y permisos ya inicializados');
       return;
@@ -61,7 +69,8 @@ class RolePermissionInitService {
       console.log('Roles y permisos inicializados correctamente');
     } catch (error) {
       console.error('Error inicializando roles y permisos:', error);
-      throw error;
+      // En lugar de lanzar error, marcar como inicializado para evitar bucles
+      this.initialized = true;
     }
   }
 

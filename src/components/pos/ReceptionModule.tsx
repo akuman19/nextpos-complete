@@ -37,8 +37,8 @@ import {
   Clock,
   MapPin
 } from 'lucide-react';
-import BarcodeScannerModule from './BarcodeScannerModule';
-import { barcodeScannerService, ScanResult } from '../../services/barcodeScannerService';
+import BarcodeModule from './BarcodeModule';
+import { barcodeProcessingService, ScanResult } from '../../services/barcodeProcessingService';
 import { advancedInventoryService } from '../../services/advancedInventoryService';
 import { receptionService, Reception, ReceivedItem } from '../../services/receptionService';
 
@@ -84,6 +84,30 @@ export default function ReceptionModule({ className }: ReceiptionModuleProps) {
       setActiveReception(updatedReception);
       loadReceptions(); // Recargar para actualizar la lista
       showNotification('success', `Recepción iniciada para ${reception.orderNumber}`);
+    }
+  };
+
+  const handleProductScanned = (product: any) => {
+    if (!activeReception) {
+      showNotification('warning', 'No hay una recepción activa');
+      return;
+    }
+
+    const processResult = receptionService.processScannedProduct(
+      activeReception.id,
+      product.barcode || product.sku,
+      1
+    );
+
+    if (processResult.success) {
+      showNotification('success', `1 x ${product.name} agregado a la recepción.`);
+      // Actualizar el estado de la recepción activa
+      const updatedReception = receptionService.getReceptionById(activeReception.id);
+      if (updatedReception) {
+        setActiveReception(updatedReception);
+      }
+    } else {
+      showNotification('error', processResult.message);
     }
   };
 
@@ -449,9 +473,9 @@ export default function ReceptionModule({ className }: ReceiptionModuleProps) {
         {/* Tab del Escáner */}
         <TabsContent value="scanner" className="space-y-4">
           {activeReception ? (
-            <BarcodeScannerModule
+            <BarcodeModule
               mode="reception"
-              onScanComplete={handleScanResult}
+              onProductFound={handleProductScanned}
               className="min-h-[600px]"
             />
           ) : (

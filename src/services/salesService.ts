@@ -18,6 +18,7 @@ import {
 import { db } from '../config/firebase';
 import { productsService } from './productsService';
 import { customersService } from './customersService';
+import { eventBus, SystemEvents } from './eventBus';
 
 export interface Sale {
   id: string;
@@ -31,6 +32,12 @@ export interface Sale {
   tax: number;
   discount: number;
   total: number;
+  appliedPromotions?: {
+    id: string;
+    name: string;
+    type: string;
+    discountAmount: number;
+  }[];
   paymentMethod: string;
   paymentDetails?: any;
   status: 'pending' | 'completed' | 'cancelled' | 'refunded';
@@ -129,13 +136,22 @@ class SalesService {
 
       await batch.commit();
 
-      return {
+      const createdSale = {
         ...saleData,
         id: saleRef.id,
         receiptNumber,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
+
+      // 🔔 Emitir evento de venta completada
+      eventBus.emit(SystemEvents.SALE_COMPLETED, { 
+        sale: createdSale,
+        receiptNumber,
+        timestamp: new Date()
+      });
+
+      return createdSale;
     } catch (error) {
       console.error('Error creating sale:', error);
       throw new Error('No se pudo crear la venta');
@@ -242,7 +258,14 @@ class SalesService {
         throw new Error('Venta no encontrada después de actualizar');
       }
 
-      return this.mapFirebaseSaleToSale(updatedDoc.data() as FirebaseSaleDocument);
+      const updatedSale = this.mapFirebaseSaleToSale(updatedDoc.data() as FirebaseSaleDocument);
+
+      // 🔔 Emitir evento si la venta fue cancelada
+      if (updates.status === 'cancelled') {
+        eventBus.emit(SystemEvents.SALE_CANCELLED, { sale: updatedSale });
+      }
+
+      return updatedSale;
     } catch (error) {
       console.error('Error updating sale:', error);
       throw new Error('No se pudo actualizar la venta');

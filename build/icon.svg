@@ -1,0 +1,46 @@
+<!-- Ícono SVG Temporal para Quantum POS -->
+<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg">
+  <!-- Fondo -->
+  <rect width="512" height="512" fill="#4F46E5" rx="64"/>
+  
+  <!-- Diseño del punto de venta -->
+  <g transform="translate(128, 128)">
+    <!-- Monitor/Pantalla -->
+    <rect x="20" y="20" width="216" height="160" fill="#F3F4F6" rx="8"/>
+    <rect x="30" y="30" width="196" height="120" fill="#1F2937" rx="4"/>
+    
+    <!-- Gráfico en pantalla -->
+    <line x1="60" y1="120" x2="100" y2="80" stroke="#10B981" stroke-width="4"/>
+    <line x1="100" y1="80" x2="140" y2="100" stroke="#10B981" stroke-width="4"/>
+    <line x1="140" y1="100" x2="180" y2="60" stroke="#10B981" stroke-width="4"/>
+    
+    <!-- Base del monitor -->
+    <rect x="108" y="180" width="40" height="30" fill="#F3F4F6" rx="4"/>
+    <rect x="80" y="210" width="96" height="12" fill="#F3F4F6" rx="6"/>
+    
+    <!-- Símbolo de código de barras -->
+    <g transform="translate(60, 230)">
+      <rect x="0" y="0" width="4" height="30" fill="#FFFFFF"/>
+      <rect x="8" y="0" width="2" height="30" fill="#FFFFFF"/>
+      <rect x="14" y="0" width="6" height="30" fill="#FFFFFF"/>
+      <rect x="24" y="0" width="2" height="30" fill="#FFFFFF"/>
+      <rect x="30" y="0" width="4" height="30" fill="#FFFFFF"/>
+      <rect x="38" y="0" width="2" height="30" fill="#FFFFFF"/>
+      <rect x="44" y="0" width="6" height="30" fill="#FFFFFF"/>
+      <rect x="54" y="0" width="4" height="30" fill="#FFFFFF"/>
+      <rect x="62" y="0" width="2" height="30" fill="#FFFFFF"/>
+      <rect x="68" y="0" width="6" height="30" fill="#FFFFFF"/>
+      <rect x="78" y="0" width="2" height="30" fill="#FFFFFF"/>
+      <rect x="84" y="0" width="4" height="30" fill="#FFFFFF"/>
+      <rect x="92" y="0" width="2" height="30" fill="#FFFFFF"/>
+      <rect x="98" y="0" width="6" height="30" fill="#FFFFFF"/>
+      <rect x="108" y="0" width="4" height="30" fill="#FFFFFF"/>
+      <rect x="116" y="0" width="2" height="30" fill="#FFFFFF"/>
+      <rect x="122" y="0" width="6" height="30" fill="#FFFFFF"/>
+      <rect x="132" y="0" width="4" height="30" fill="#FFFFFF"/>
+    </g>
+  </g>
+  
+  <!-- Texto Q -->
+  <text x="256" y="420" font-family="Arial, sans-serif" font-size="120" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Q</text>
+</svg>

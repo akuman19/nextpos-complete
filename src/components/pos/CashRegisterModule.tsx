@@ -98,46 +98,20 @@ interface CashSession {
   notes?: string;
 }
 
+// Sistema MONO-CAJA: Solo una caja activa por sesión
 const mockRegisters: CashRegister[] = [
   {
     id: "REG-001",
     name: "Caja Principal",
-    location: "Mostrador 1",
+    location: "Mostrador Principal",
     status: "open",
     currentCashier: "María González",
     openingTime: new Date("2025-09-15T08:00:00"),
     initialCash: 5000,
-    currentCash: 12450,
-    totalSales: 18750,
-    totalTransactions: 45,
+    currentCash: 21200,
+    totalSales: 40700,
+    totalTransactions: 140,
     lastActivity: new Date("2025-09-15T14:30:00")
-  },
-  {
-    id: "REG-002",
-    name: "Caja Secundaria",
-    location: "Mostrador 2",
-    status: "open",
-    currentCashier: "Carlos Ruiz",
-    openingTime: new Date("2025-09-15T09:00:00"),
-    initialCash: 3000,
-    currentCash: 8750,
-    totalSales: 12300,
-    totalTransactions: 28,
-    lastActivity: new Date("2025-09-15T14:15:00")
-  },
-  {
-    id: "REG-003",
-    name: "Caja Express",
-    location: "Área de comida rápida",
-    status: "closed",
-    currentCashier: "Ana Martínez",
-    openingTime: new Date("2025-09-14T08:00:00"),
-    closingTime: new Date("2025-09-14T18:00:00"),
-    initialCash: 2000,
-    currentCash: 6850,
-    totalSales: 9650,
-    totalTransactions: 67,
-    lastActivity: new Date("2025-09-14T18:00:00")
   }
 ];
 
@@ -191,6 +165,7 @@ const mockMovements: CashMovement[] = [
   }
 ];
 
+// Sistema MONO-CAJA: Solo una sesión activa
 const mockSessions: CashSession[] = [
   {
     id: "SES-001",
@@ -198,13 +173,13 @@ const mockSessions: CashSession[] = [
     cashier: "María González",
     openingTime: new Date("2025-09-15T08:00:00"),
     initialCash: 5000,
-    totalSales: 18750,
-    totalTransactions: 45,
+    totalSales: 40700,
+    totalTransactions: 140,
     status: "active"
   },
   {
     id: "SES-002",
-    registerId: "REG-003",
+    registerId: "REG-001",
     cashier: "Ana Martínez",
     openingTime: new Date("2025-09-14T08:00:00"),
     closingTime: new Date("2025-09-14T18:00:00"),
@@ -392,7 +367,7 @@ export default function CashRegisterModule() {
       description: `Caja ${selectedRegister.name} abierta con $${sessionForm.initialCash.toLocaleString()}`,
     });
 
-    setShowSessionDialog(false);
+    // setShowSessionDialog(false); // No usado en sistema mono-caja
     setSessionForm({
       initialCash: 0,
       notes: ""
@@ -483,30 +458,30 @@ export default function CashRegisterModule() {
         </div>
       </div>
 
-      {/* Estadísticas */}
+      {/* Estadísticas - Sistema Mono-Caja */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card className="glass">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Cajas Activas</CardTitle>
+            <CardTitle className="text-sm font-medium">Estado de Caja</CardTitle>
             <Activity className="h-4 w-4 text-pos-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-pos-primary">{activeRegisters}</div>
+            <div className="text-2xl font-bold text-pos-success">Abierta</div>
             <p className="text-xs text-muted-foreground">
-              de {registers.length} totales
+              {registers[0]?.currentCashier}
             </p>
           </CardContent>
         </Card>
         
         <Card className="glass">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Efectivo Total</CardTitle>
+            <CardTitle className="text-sm font-medium">Efectivo en Caja</CardTitle>
             <Banknote className="h-4 w-4 text-pos-success" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-pos-success">${totalCashInRegisters.toLocaleString()}</div>
             <p className="text-xs text-muted-foreground">
-              En cajas activas
+              Saldo actual
             </p>
           </CardContent>
         </Card>
@@ -540,64 +515,71 @@ export default function CashRegisterModule() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="glass">
-          <TabsTrigger value="registers">Estado de Cajas</TabsTrigger>
+          <TabsTrigger value="registers">Estado de Caja</TabsTrigger>
           <TabsTrigger value="movements">Movimientos</TabsTrigger>
           <TabsTrigger value="sessions">Sesiones</TabsTrigger>
           <TabsTrigger value="reports">Reportes</TabsTrigger>
         </TabsList>
 
         <TabsContent value="registers" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {/* Sistema Mono-Caja: Vista única y destacada */}
+          <div className="max-w-2xl mx-auto">
             {registers.map((register) => (
-              <Card key={register.id} className="glass hover:shadow-elevated transition-all duration-200">
-                <CardContent className="p-6">
-                  <div className="space-y-4">
+              <Card key={register.id} className="glass hover:shadow-elevated transition-all duration-200 border-2 border-pos-primary/20">
+                <CardContent className="p-8">
+                  <div className="space-y-6">
                     <div className="flex items-start justify-between">
                       <div>
-                        <div className="flex items-center space-x-2">
-                          <h3 className="text-lg font-semibold">{register.name}</h3>
-                          <Badge variant={getStatusBadge(register.status)} className="capitalize">
+                        <div className="flex items-center space-x-3">
+                          <h3 className="text-2xl font-bold">{register.name}</h3>
+                          <Badge variant={getStatusBadge(register.status)} className="capitalize px-3 py-1">
                             {register.status === 'open' ? 'Abierta' : 
                              register.status === 'closed' ? 'Cerrada' : 'Suspendida'}
                           </Badge>
                         </div>
-                        <p className="text-sm text-muted-foreground">{register.location}</p>
-                        <p className="text-xs text-muted-foreground">{register.id}</p>
+                        <p className="text-sm text-muted-foreground mt-1">{register.location}</p>
                       </div>
                       {register.status === 'open' && (
-                        <div className="flex h-3 w-3 relative">
+                        <div className="flex h-4 w-4 relative">
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pos-success opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-3 w-3 bg-pos-success"></span>
+                          <span className="relative inline-flex rounded-full h-4 w-4 bg-pos-success"></span>
                         </div>
                       )}
                     </div>
                     
-                    <div className="space-y-3">
-                      <div className="flex justify-between">
-                        <span className="text-sm text-muted-foreground">Cajero:</span>
-                        <span className="text-sm font-medium">{register.currentCashier}</span>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="p-4 glass rounded-lg">
+                        <span className="text-sm text-muted-foreground">Cajero</span>
+                        <p className="text-lg font-semibold mt-1">{register.currentCashier}</p>
                       </div>
                       
-                      <div className="flex justify-between">
-                        <span className="text-sm text-muted-foreground">Efectivo:</span>
-                        <span className="text-sm font-bold text-pos-success">${register.currentCash.toLocaleString()}</span>
-                      </div>
-                      
-                      <div className="flex justify-between">
-                        <span className="text-sm text-muted-foreground">Ventas:</span>
-                        <span className="text-sm font-medium">${register.totalSales.toLocaleString()}</span>
-                      </div>
-                      
-                      <div className="flex justify-between">
-                        <span className="text-sm text-muted-foreground">Transacciones:</span>
-                        <span className="text-sm font-medium">{register.totalTransactions}</span>
-                      </div>
-                      
-                      <div className="flex justify-between">
-                        <span className="text-sm text-muted-foreground">Abierta:</span>
-                        <span className="text-sm font-medium">
+                      <div className="p-4 glass rounded-lg">
+                        <span className="text-sm text-muted-foreground">Hora Apertura</span>
+                        <p className="text-lg font-semibold mt-1">
                           {register.openingTime.toLocaleTimeString()}
-                        </span>
+                        </p>
+                      </div>
+                      
+                      <div className="p-4 glass rounded-lg border-2 border-pos-success/30">
+                        <span className="text-sm text-muted-foreground">Efectivo en Caja</span>
+                        <p className="text-2xl font-bold text-pos-success mt-1">${register.currentCash.toLocaleString()}</p>
+                      </div>
+                      
+                      <div className="p-4 glass rounded-lg border-2 border-pos-info/30">
+                        <span className="text-sm text-muted-foreground">Ventas del Día</span>
+                        <p className="text-2xl font-bold text-pos-info mt-1">${register.totalSales.toLocaleString()}</p>
+                      </div>
+                      
+                      <div className="p-4 glass rounded-lg">
+                        <span className="text-sm text-muted-foreground">Transacciones</span>
+                        <p className="text-lg font-semibold mt-1">{register.totalTransactions}</p>
+                      </div>
+                      
+                      <div className="p-4 glass rounded-lg">
+                        <span className="text-sm text-muted-foreground">Última Actividad</span>
+                        <p className="text-lg font-semibold mt-1">
+                          {register.lastActivity.toLocaleTimeString()}
+                        </p>
                       </div>
                       
                       <div className="flex justify-between">
@@ -610,44 +592,42 @@ export default function CashRegisterModule() {
                     
                     <Separator />
                     
-                    <div className="flex space-x-2">
+                    {/* Acciones de la Caja */}
+                    <div className="grid grid-cols-3 gap-3">
                       <Button 
                         variant="outline" 
-                        size="sm" 
-                        className="flex-1 glass"
+                        className="glass"
                         onClick={() => {
                           setSelectedRegister(register);
                           setMovementType('deposit');
                           setShowMovementDialog(true);
                         }}
                       >
-                        <ArrowUpCircle className="w-3 h-3 mr-2" />
+                        <ArrowUpCircle className="w-4 h-4 mr-2" />
                         Depósito
                       </Button>
                       <Button 
                         variant="outline" 
-                        size="sm" 
-                        className="flex-1 glass"
+                        className="glass"
                         onClick={() => {
                           setSelectedRegister(register);
                           setMovementType('withdrawal');
                           setShowMovementDialog(true);
                         }}
                       >
-                        <ArrowDownCircle className="w-3 h-3 mr-2" />
+                        <ArrowDownCircle className="w-4 h-4 mr-2" />
                         Retiro
                       </Button>
                       
                       <Button 
                         variant="outline" 
-                        size="sm" 
                         className="glass"
                         onClick={() => {
                           setSelectedRegister(register);
                           setShowCountDialog(true);
                         }}
                       >
-                        <Calculator className="w-3 h-3 mr-2" />
+                        <Calculator className="w-4 h-4 mr-2" />
                         Arqueo
                       </Button>
                     </div>
@@ -816,8 +796,8 @@ export default function CashRegisterModule() {
                   </div>
                   <Separator />
                   <div className="flex justify-between">
-                    <span>Cajas Activas:</span>
-                    <span className="font-bold text-pos-primary">{activeRegisters}</span>
+                    <span>Efectivo en Caja:</span>
+                    <span className="font-bold text-pos-success">${totalCashInRegisters.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Movimientos del Día:</span>
@@ -829,27 +809,45 @@ export default function CashRegisterModule() {
 
             <Card className="glass">
               <CardHeader>
-                <CardTitle>Actividad por Caja</CardTitle>
+                <CardTitle>Desglose de Ventas</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {registers.filter(r => r.status === 'open').map((register) => (
-                    <div key={register.id} className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span className="font-medium">{register.name}</span>
-                        <span>${register.totalSales.toLocaleString()}</span>
-                      </div>
-                      <div className="w-full bg-muted rounded-full h-2">
-                        <div 
-                          className="bg-pos-info h-2 rounded-full transition-all w-1/2"
-                        />
-                      </div>
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>{register.totalTransactions} transacciones</span>
-                        <span>{((register.totalSales / totalSalesToday) * 100).toFixed(1)}%</span>
-                      </div>
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span className="font-medium">Total Ventas</span>
+                      <span className="font-bold text-pos-info">${totalSalesToday.toLocaleString()}</span>
                     </div>
-                  ))}
+                    <div className="w-full bg-muted rounded-full h-3">
+                      <div 
+                        className="bg-gradient-primary h-3 rounded-full transition-all"
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>{totalTransactionsToday} transacciones</span>
+                      <span>100%</span>
+                    </div>
+                  </div>
+                  
+                  <Separator />
+                  
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Monto Inicial:</span>
+                      <span className="font-medium">${registers[0]?.initialCash.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Efectivo Actual:</span>
+                      <span className="font-medium">${registers[0]?.currentCash.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Diferencia:</span>
+                      <span className="font-bold text-pos-success">
+                        +${(registers[0]?.currentCash - registers[0]?.initialCash).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </CardContent>
             </Card>

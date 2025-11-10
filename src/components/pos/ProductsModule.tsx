@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { CATEGORIES_WITH_ALL, getMainCategories } from "@/config/categories";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,7 +44,6 @@ import {
   Loader2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { ProductImageManager } from "./ProductImageManager";
 import { ProductProfitability } from "./ProductProfitability";
 import { productsService } from "@/services/productsService";
 import { type Product } from "@/types/inventory";
@@ -55,13 +55,13 @@ export function ProductsModule() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddingProduct, setIsAddingProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [categories, setCategories] = useState<string[]>([]);
+  // Usar categorías predefinidas directamente
+  const [categories] = useState<string[]>(getMainCategories());
   const { toast } = useToast();
 
-  // Load products and categories on component mount
+  // Load products on component mount
   useEffect(() => {
     loadProducts();
-    loadCategories();
     
     // Set up real-time listener for products
     const unsubscribe = productsService.subscribeToProducts((updatedProducts) => {
@@ -73,6 +73,8 @@ export function ProductsModule() {
       productsService.cleanup();
     };
   }, []);
+
+
 
   const loadProducts = async () => {
     try {
@@ -90,28 +92,6 @@ export function ProductsModule() {
     }
   };
 
-  const loadCategories = async () => {
-    try {
-      const categoriesData = await productsService.getCategories();
-      setCategories(["Todas", ...categoriesData]);
-    } catch (error) {
-      console.error("Error loading categories:", error);
-      // Fallback to default categories
-      setCategories([
-        "Todas", 
-        "Frutas y Verduras", 
-        "Carnes y Embutidos", 
-        "Lácteos y Huevos", 
-        "Panadería y Pastelería", 
-        "Bebidas", 
-        "Congelados", 
-        "Despensa", 
-        "Limpieza e Higiene", 
-        "Cuidado Personal"
-      ]);
-    }
-  };
-
   const filteredProducts = products.filter(product => {
     const matchesCategory = selectedCategory === "Todas" || product.categoryId === selectedCategory;
     const matchesSearch = 
@@ -123,6 +103,24 @@ export function ProductsModule() {
   const lowStockProducts = products.filter(p => p.stock <= p.minStock);
   const totalProducts = products.length;
   const totalValue = products.reduce((sum, p) => sum + (p.price * p.stock), 0);
+
+  // Productos próximos a vencer
+  const expiringProducts = products.filter(product => {
+    if (!product.hasExpirationDate || !product.expirationDate) return false;
+    
+    const daysUntilExpiration = Math.ceil(
+      (new Date(product.expirationDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+    );
+    
+    const alertDays = product.daysToExpireAlert || 7;
+    return daysUntilExpiration > 0 && daysUntilExpiration <= alertDays;
+  });
+
+  // Productos vencidos
+  const expiredProducts = products.filter(product => {
+    if (!product.hasExpirationDate || !product.expirationDate) return false;
+    return new Date(product.expirationDate) < new Date();
+  });
 
   const handleDeleteProduct = async (id: string) => {
     try {
@@ -140,20 +138,149 @@ export function ProductsModule() {
     }
   };
 
-  const ProductForm = ({ product, onSave, onCancel }: {
+  // Componente para subir imágenes
+  const ImageUploader = ({ images, onImagesChange, maxImages = 5 }: {
+    images: string[];
+    onImagesChange: (images: string[]) => void;
+    maxImages?: number;
+  }) => {
+    const [isDragging, setIsDragging] = useState(false);
+    const [fileInputRef, setFileInputRef] = useState<HTMLInputElement | null>(null);
+
+    const handleFileSelect = (files: FileList | null) => {
+      if (!files) return;
+
+      const newImages: string[] = [];
+      const maxNewImages = maxImages - images.length;
+      const filesToProcess = Math.min(files.length, maxNewImages);
+
+      for (let i = 0; i < filesToProcess; i++) {
+        const file = files[i];
+        if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const result = e.target?.result as string;
+            if (result) {
+              newImages.push(result);
+              if (newImages.length === filesToProcess) {
+                onImagesChange([...images, ...newImages]);
+              }
+            }
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+    };
+
+    const handleDragOver = (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragging(true);
+    };
+
+    const handleDragLeave = (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragging(false);
+    };
+
+    const handleDrop = (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragging(false);
+      handleFileSelect(e.dataTransfer.files);
+    };
+
+    const removeImage = (index: number) => {
+      const newImages = images.filter((_, i) => i !== index);
+      onImagesChange(newImages);
+    };
+
+    return (
+      <div className="space-y-3">
+        {/* Zona de drop */}
+        <div
+          className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
+            isDragging
+              ? 'border-primary bg-primary/10'
+              : 'border-muted-foreground/25 hover:border-primary/50'
+          }`}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          <ImageIcon className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+          <div className="space-y-2">
+            <p className="text-sm font-medium">
+              Arrastra imágenes aquí o{' '}
+              <label className="text-primary hover:text-primary/80 cursor-pointer underline">
+                selecciona archivos
+                <input
+                  ref={setFileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleFileSelect(e.target.files)}
+                />
+              </label>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Máximo {maxImages} imágenes. Formatos: JPG, PNG, WebP
+            </p>
+          </div>
+        </div>
+
+        {/* Vista previa de imágenes */}
+        {images.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {images.map((image, index) => (
+              <div key={index} className="relative group">
+                <div className="aspect-square rounded-lg overflow-hidden border border-border">
+                  <img
+                    src={image}
+                    alt={`Producto ${index + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeImage(index)}
+                  className="absolute -top-2 -right-2 w-6 h-6 bg-destructive text-destructive-foreground rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive/90"
+                >
+                  ×
+                </button>
+                <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded">
+                  {index + 1}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Información adicional */}
+        {images.length > 0 && (
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{images.length} de {maxImages} imágenes</span>
+            <span>Primera imagen será la principal</span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const ProductForm = ({ product, onSave, onCancel, availableCategories }: {
     product?: Product;
     onSave: (product: Partial<Product>) => void;
     onCancel: () => void;
+    availableCategories: string[];
   }) => {
     const [formData, setFormData] = useState({
       name: product?.name || "",
       description: product?.description || "",
-      sku: product?.sku || "",
+      sku: product?.sku || `SKU-${Date.now()}`,
       barcode: product?.barcode || "",
       categoryId: product?.categoryId || "",
       tags: product?.tags || [],
-      price: product?.price || 0,
-      cost: product?.cost || 0,
+      price: product?.price || 1,
+      cost: product?.cost || 0.5,
       profitMargin: product?.profitMargin || 0,
       stock: product?.stock || 0,
       minStock: product?.minStock || 5,
@@ -171,6 +298,12 @@ export function ProductsModule() {
       alternativeSuppliers: product?.alternativeSuppliers || [],
       trackBatches: product?.trackBatches !== undefined ? product.trackBatches : false,
       batches: product?.batches || [],
+      // Campos de vencimiento
+      hasExpirationDate: product?.hasExpirationDate !== undefined ? product.hasExpirationDate : false,
+      expirationDate: product?.expirationDate ? new Date(product.expirationDate).toISOString().split('T')[0] : "",
+      manufacturingDate: product?.manufacturingDate ? new Date(product.manufacturingDate).toISOString().split('T')[0] : "",
+      daysToExpireAlert: product?.daysToExpireAlert || 7,
+      // Resto de campos
       images: product?.images || [],
       searchKeywords: product?.searchKeywords || [],
       status: product?.status || "active" as const,
@@ -182,9 +315,55 @@ export function ProductsModule() {
       reviewCount: product?.reviewCount || 0,
     });
     const [saving, setSaving] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+
+    // Validación del formulario
+    const validateForm = (): boolean => {
+      const newErrors: Record<string, string> = {};
+      
+      if (!formData.name.trim()) {
+        newErrors.name = "El nombre es requerido";
+      }
+      
+      if (!formData.sku.trim()) {
+        newErrors.sku = "El SKU es requerido";
+      }
+      
+      if (!formData.categoryId) {
+        newErrors.categoryId = "Debe seleccionar una categoría";
+      }
+      
+      if (formData.price <= 0) {
+        newErrors.price = "El precio debe ser mayor a 0";
+      }
+      
+      if (formData.cost < 0) {
+        newErrors.cost = "El costo no puede ser negativo";
+      }
+      
+      if (formData.stock < 0) {
+        newErrors.stock = "El stock no puede ser negativo";
+      }
+      
+      setErrors(newErrors);
+      return Object.keys(newErrors).length === 0;
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
+      setHasAttemptedSubmit(true);
+      
+      // Validar antes de enviar
+      if (!validateForm()) {
+        toast({
+          title: "Errores en el formulario",
+          description: "Por favor corrija los errores antes de continuar",
+          variant: "destructive",
+        });
+        return;
+      }
+      
       setSaving(true);
       
       try {
@@ -204,29 +383,39 @@ export function ProductsModule() {
           searchKeywords,
           reorderPoint: formData.reorderPoint || Math.max(formData.minStock + 5, 10),
           reorderQuantity: formData.reorderQuantity || Math.max(formData.minStock * 5, 50),
+          // Convertir fechas de string a Date si existen
+          expirationDate: formData.hasExpirationDate && formData.expirationDate 
+            ? new Date(formData.expirationDate) 
+            : undefined,
+          manufacturingDate: formData.hasExpirationDate && formData.manufacturingDate 
+            ? new Date(formData.manufacturingDate) 
+            : undefined,
         };
 
         if (product) {
           // Update existing product
           await productsService.updateProduct(product.id, completeFormData);
           toast({
-            title: "Producto actualizado",
-            description: "Los cambios han sido guardados.",
+            title: "✅ Producto actualizado",
+            description: "Los cambios han sido guardados exitosamente.",
           });
         } else {
           // Create new product
           await productsService.createProduct(completeFormData);
-          setIsAddingProduct(false);
           toast({
-            title: "Producto agregado",
+            title: "✅ Producto agregado",
             description: "El producto ha sido agregado al inventario.",
           });
         }
+        
         onSave(completeFormData);
-      } catch (error) {
+        onCancel(); // Cerrar el modal después de guardar
+        
+      } catch (error: any) {
+        console.error('Error saving product:', error);
         toast({
-          title: "Error",
-          description: product ? "No se pudo actualizar el producto" : "No se pudo crear el producto",
+          title: "❌ Error",
+          description: error?.message || (product ? "No se pudo actualizar el producto" : "No se pudo crear el producto"),
           variant: "destructive",
         });
       } finally {
@@ -238,22 +427,32 @@ export function ProductsModule() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Label htmlFor="name">Nombre del Producto</Label>
+            <Label htmlFor="name">Nombre del Producto *</Label>
             <Input
               id="name"
               value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              required
+              onChange={(e) => {
+                setFormData({ ...formData, name: e.target.value });
+                if (errors.name) setErrors({ ...errors, name: "" });
+              }}
+              className={hasAttemptedSubmit && errors.name ? "border-red-500" : ""}
+              placeholder="Ej: Coca-Cola 400ml"
             />
+            {hasAttemptedSubmit && errors.name && <p className="text-sm text-red-500 mt-1">{errors.name}</p>}
           </div>
           <div>
-            <Label htmlFor="sku">SKU</Label>
+            <Label htmlFor="sku">SKU *</Label>
             <Input
               id="sku"
               value={formData.sku}
-              onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-              required
+              onChange={(e) => {
+                setFormData({ ...formData, sku: e.target.value });
+                if (errors.sku) setErrors({ ...errors, sku: "" });
+              }}
+              className={hasAttemptedSubmit && errors.sku ? "border-red-500" : ""}
+              placeholder="Generado automáticamente"
             />
+            {hasAttemptedSubmit && errors.sku && <p className="text-sm text-red-500 mt-1">{errors.sku}</p>}
           </div>
         </div>
 
@@ -263,24 +462,33 @@ export function ProductsModule() {
             id="description"
             value={formData.description}
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            placeholder="Descripción detallada del producto"
+            rows={3}
           />
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Label htmlFor="category">Categoría</Label>
-            <Select value={formData.categoryId} onValueChange={(value) => setFormData({ ...formData, categoryId: value })}>
-              <SelectTrigger>
+            <Label htmlFor="category">Categoría *</Label>
+            <Select 
+              value={formData.categoryId} 
+              onValueChange={(value) => {
+                setFormData({ ...formData, categoryId: value });
+                if (errors.categoryId) setErrors({ ...errors, categoryId: "" });
+              }}
+            >
+              <SelectTrigger className={hasAttemptedSubmit && errors.categoryId ? "border-red-500" : ""}>
                 <SelectValue placeholder="Seleccionar categoría" />
               </SelectTrigger>
               <SelectContent>
-                {categories.filter(c => c !== "Todas").map((category) => (
+                {availableCategories.map((category) => (
                   <SelectItem key={category} value={category}>
                     {category}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {hasAttemptedSubmit && errors.categoryId && <p className="text-sm text-red-500 mt-1">{errors.categoryId}</p>}
           </div>
           <div>
             <Label htmlFor="status">Estado</Label>
@@ -298,90 +506,190 @@ export function ProductsModule() {
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Label htmlFor="price">Precio de Venta ($)</Label>
+            <Label htmlFor="price">Precio de Venta ($) *</Label>
             <Input
               id="price"
               type="number"
               step="0.01"
+              min="0"
               value={formData.price}
-              onChange={(e) => setFormData({ ...formData, price: parseFloat(e.target.value) })}
-              required
+              onChange={(e) => {
+                setFormData({ ...formData, price: parseFloat(e.target.value) || 0 });
+                if (errors.price) setErrors({ ...errors, price: "" });
+              }}
+              className={hasAttemptedSubmit && errors.price ? "border-red-500" : ""}
+              placeholder="0.00"
             />
+            {hasAttemptedSubmit && errors.price && <p className="text-sm text-red-500 mt-1">{errors.price}</p>}
           </div>
           <div>
-            <Label htmlFor="cost">Costo ($)</Label>
+            <Label htmlFor="cost">Costo ($) *</Label>
             <Input
               id="cost"
               type="number"
               step="0.01"
+              min="0"
               value={formData.cost}
-              onChange={(e) => setFormData({ ...formData, cost: parseFloat(e.target.value) })}
-              required
+              onChange={(e) => {
+                setFormData({ ...formData, cost: parseFloat(e.target.value) || 0 });
+                if (errors.cost) setErrors({ ...errors, cost: "" });
+              }}
+              className={hasAttemptedSubmit && errors.cost ? "border-red-500" : ""}
+              placeholder="0.00"
             />
+            {hasAttemptedSubmit && errors.cost && <p className="text-sm text-red-500 mt-1">{errors.cost}</p>}
+            {formData.price > 0 && formData.cost > 0 && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Margen: {(((formData.price - formData.cost) / formData.price) * 100).toFixed(1)}%
+              </p>
+            )}
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Label htmlFor="stock">Stock Actual</Label>
+            <Label htmlFor="stock">Stock Actual *</Label>
             <Input
               id="stock"
               type="number"
+              min="0"
               value={formData.stock}
-              onChange={(e) => setFormData({ ...formData, stock: parseInt(e.target.value) })}
-              required
+              onChange={(e) => {
+                setFormData({ ...formData, stock: parseInt(e.target.value) || 0 });
+                if (errors.stock) setErrors({ ...errors, stock: "" });
+              }}
+              className={hasAttemptedSubmit && errors.stock ? "border-red-500" : ""}
+              placeholder="0"
             />
+            {hasAttemptedSubmit && errors.stock && <p className="text-sm text-red-500 mt-1">{errors.stock}</p>}
           </div>
           <div>
             <Label htmlFor="minStock">Stock Mínimo</Label>
             <Input
               id="minStock"
               type="number"
+              min="0"
               value={formData.minStock}
-              onChange={(e) => setFormData({ ...formData, minStock: parseInt(e.target.value) })}
-              required
+              onChange={(e) => setFormData({ ...formData, minStock: parseInt(e.target.value) || 5 })}
+              placeholder="5"
             />
           </div>
+        </div>
+
+        {/* Código de Barras */}
+        <div>
+          <Label htmlFor="barcode">Código de Barras</Label>
+          <Input
+            id="barcode"
+            value={formData.barcode}
+            onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+            placeholder="Escanee o ingrese el código de barras"
+          />
+          <p className="text-xs text-muted-foreground mt-1">
+            Puede usar el escáner de códigos de barras
+          </p>
+        </div>
+
+        {/* Control de Vencimiento */}
+        <div className="border rounded-lg p-4 glass bg-accent/5 space-y-4">
+          <div className="flex items-center space-x-2">
+            <input
+              type="checkbox"
+              id="hasExpirationDate"
+              checked={formData.hasExpirationDate}
+              onChange={(e) => setFormData({ ...formData, hasExpirationDate: e.target.checked })}
+              className="w-4 h-4 rounded border-gray-300"
+              title="Activar fecha de vencimiento para este producto"
+              aria-label="Este producto tiene fecha de vencimiento"
+            />
+            <Label htmlFor="hasExpirationDate" className="font-medium cursor-pointer">
+              📅 Este producto tiene fecha de vencimiento
+            </Label>
+          </div>
+
+          {formData.hasExpirationDate && (
+            <div className="space-y-4 pt-2">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="manufacturingDate">Fecha de Fabricación</Label>
+                  <Input
+                    id="manufacturingDate"
+                    type="date"
+                    value={formData.manufacturingDate}
+                    onChange={(e) => setFormData({ ...formData, manufacturingDate: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="expirationDate">Fecha de Vencimiento</Label>
+                  <Input
+                    id="expirationDate"
+                    type="date"
+                    value={formData.expirationDate}
+                    onChange={(e) => setFormData({ ...formData, expirationDate: e.target.value })}
+                    className={!formData.expirationDate && formData.hasExpirationDate ? "border-yellow-500" : ""}
+                  />
+                  {!formData.expirationDate && formData.hasExpirationDate && (
+                    <p className="text-xs text-yellow-600 mt-1">⚠️ Recomendado para productos perecederos</p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="daysToExpireAlert">Días de Alerta Anticipada</Label>
+                <Input
+                  id="daysToExpireAlert"
+                  type="number"
+                  min="1"
+                  value={formData.daysToExpireAlert}
+                  onChange={(e) => setFormData({ ...formData, daysToExpireAlert: parseInt(e.target.value) || 7 })}
+                  placeholder="7"
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Se mostrará alerta {formData.daysToExpireAlert} días antes del vencimiento
+                </p>
+              </div>
+
+              {formData.expirationDate && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                  <p className="text-sm text-blue-800">
+                    ℹ️ <strong>Días hasta vencimiento:</strong> {
+                      Math.ceil((new Date(formData.expirationDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                    } días
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Sección de Imágenes */}
-        <div className="space-y-4">
-          <h4 className="font-medium flex items-center">
+        <div className="space-y-2">
+          <h4 className="font-medium flex items-center text-sm">
             <ImageIcon className="w-4 h-4 mr-2" />
-            Imágenes del Producto
+            Imágenes del Producto (Opcional)
           </h4>
-          <div className="border rounded-lg p-4 glass">
-            <ProductImageManager
-              productId={product?.id || "new"}
-              images={formData.images.map((url, index) => ({
-                id: `img-${index}`,
-                url,
-                name: `Imagen ${index + 1}`,
-                size: 0,
-                type: 'image/jpeg',
-                isPrimary: index === 0, // Primera imagen como principal
-                uploadedAt: new Date()
-              }))}
-              onImagesChange={(images) => {
-                const imageUrls = images.map(img => img.url);
-                setFormData({ 
-                  ...formData, 
-                  images: imageUrls
-                });
-              }}
-              maxImages={5}
-              maxFileSize={3}
-            />
-          </div>
+          <ImageUploader 
+            images={formData.images}
+            onImagesChange={(images) => setFormData({ ...formData, images })}
+            maxImages={5}
+          />
         </div>
 
-        <div className="flex justify-end space-x-2">
+        <div className="flex justify-end space-x-2 pt-4 border-t">
           <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
             Cancelar
           </Button>
-          <Button type="submit" className="gradient-primary" disabled={saving}>
-            {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            {product ? "Actualizar" : "Crear"} Producto
+          <Button type="submit" className="gradient-primary min-w-[120px]" disabled={saving}>
+            {saving ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Guardando...
+              </>
+            ) : (
+              <>
+                {product ? "💾 Actualizar" : "✨ Crear"} Producto
+              </>
+            )}
           </Button>
         </div>
       </form>
@@ -426,17 +734,18 @@ export function ProductsModule() {
                     Nuevo Producto
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-4xl max-h-[90vh] glass overflow-hidden flex flex-col">
-                  <DialogHeader className="flex-shrink-0">
+                <DialogContent className="max-w-3xl max-h-[85vh] glass overflow-hidden">
+                  <DialogHeader>
                     <DialogTitle>Agregar Nuevo Producto</DialogTitle>
                     <DialogDescription>
-                      Completa la información del producto para agregarlo al inventario.
+                      Completa la información básica del producto. Los campos marcados con * son obligatorios.
                     </DialogDescription>
                   </DialogHeader>
-                  <div className="flex-1 overflow-y-auto scrollbar-sidebar pr-2">
+                  <div className="overflow-y-auto pr-2 -mr-2 max-h-[calc(85vh-140px)]">
                     <ProductForm
+                      availableCategories={categories}
                       onSave={() => {
-                        // Form handles the save logic now
+                        loadProducts();
                       }}
                       onCancel={() => setIsAddingProduct(false)}
                     />
@@ -465,7 +774,7 @@ export function ProductsModule() {
         <Card className="glass">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Productos</CardTitle>
-            <Package className="h-4 w-4 text-pos-primary" />
+            <Package className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totalProducts}</div>
@@ -475,7 +784,7 @@ export function ProductsModule() {
         <Card className="glass">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Valor Total</CardTitle>
-            <BarChart3 className="h-4 w-4 text-pos-success" />
+            <BarChart3 className="h-4 w-4 text-emerald-600" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">${totalValue.toFixed(2)}</div>
@@ -485,29 +794,29 @@ export function ProductsModule() {
         <Card className="glass">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Stock Bajo</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-pos-warning" />
+            <AlertTriangle className="h-4 w-4 text-yellow-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-pos-warning">{lowStockProducts.length}</div>
+            <div className="text-2xl font-bold text-yellow-600">{lowStockProducts.length}</div>
           </CardContent>
         </Card>
 
         <Card className="glass">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Categorías</CardTitle>
-            <Filter className="h-4 w-4 text-pos-info" />
+            <Filter className="h-4 w-4 text-blue-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{categories.length - 1}</div>
+            <div className="text-2xl font-bold">{categories.length}</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Alerts for Low Stock */}
       {lowStockProducts.length > 0 && (
-        <Card className="glass border-pos-warning/20">
+        <Card className="glass border-yellow-500/20">
           <CardHeader>
-            <CardTitle className="text-pos-warning flex items-center">
+            <CardTitle className="text-yellow-600 flex items-center">
               <AlertTriangle className="w-5 h-5 mr-2" />
               Productos con Stock Bajo
             </CardTitle>
@@ -515,7 +824,7 @@ export function ProductsModule() {
           <CardContent>
             <div className="space-y-2">
               {lowStockProducts.map((product) => (
-                <div key={product.id} className="flex items-center justify-between p-2 rounded bg-pos-warning/10">
+                <div key={product.id} className="flex items-center justify-between p-2 rounded bg-yellow-100/50">
                   <div>
                     <span className="font-medium">{product.name}</span>
                     <span className="text-sm text-muted-foreground ml-2">({product.sku})</span>
@@ -530,8 +839,76 @@ export function ProductsModule() {
         </Card>
       )}
 
+      {/* Alerts for Expired Products */}
+      {expiredProducts.length > 0 && (
+        <Card className="glass border-red-500/30 bg-red-50/50">
+          <CardHeader>
+            <CardTitle className="text-red-600 flex items-center">
+              <AlertTriangle className="w-5 h-5 mr-2" />
+              ⚠️ Productos VENCIDOS
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {expiredProducts.map((product) => {
+                const daysExpired = Math.abs(
+                  Math.ceil((new Date(product.expirationDate!).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                );
+                return (
+                  <div key={product.id} className="flex items-center justify-between p-3 rounded bg-red-100 border border-red-200">
+                    <div>
+                      <div className="font-medium text-red-900">{product.name}</div>
+                      <div className="text-sm text-red-700">
+                        {product.sku} • Vencido hace {daysExpired} días
+                      </div>
+                    </div>
+                    <Badge className="bg-red-600">
+                      Vencido: {new Date(product.expirationDate!).toLocaleDateString()}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Alerts for Expiring Soon Products */}
+      {expiringProducts.length > 0 && (
+        <Card className="glass border-yellow-500/30 bg-yellow-50/50">
+          <CardHeader>
+            <CardTitle className="text-yellow-700 flex items-center">
+              <AlertTriangle className="w-5 h-5 mr-2" />
+              📅 Productos Próximos a Vencer
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {expiringProducts.map((product) => {
+                const daysUntilExpiration = Math.ceil(
+                  (new Date(product.expirationDate!).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+                );
+                return (
+                  <div key={product.id} className="flex items-center justify-between p-3 rounded bg-yellow-100 border border-yellow-200">
+                    <div>
+                      <div className="font-medium text-yellow-900">{product.name}</div>
+                      <div className="text-sm text-yellow-700">
+                        {product.sku} • Stock: {product.stock} unidades
+                      </div>
+                    </div>
+                    <Badge className="bg-yellow-600">
+                      {daysUntilExpiration} día{daysUntilExpiration !== 1 ? 's' : ''} restante{daysUntilExpiration !== 1 ? 's' : ''}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Filters and Search */}
-      <div className="flex space-x-4">
+      <div className="flex flex-col space-y-4">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -541,7 +918,14 @@ export function ProductsModule() {
             className="pl-10 glass"
           />
         </div>
-        <div className="flex space-x-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={selectedCategory === "Todas" ? "default" : "outline"}
+            onClick={() => setSelectedCategory("Todas")}
+            className={selectedCategory === "Todas" ? "gradient-primary" : "glass"}
+          >
+            📦 Todas
+          </Button>
           {categories.map((category) => (
             <Button
               key={category}
@@ -567,6 +951,7 @@ export function ProductsModule() {
                   <th className="text-left p-4 font-medium">Categoría</th>
                   <th className="text-left p-4 font-medium">Precio</th>
                   <th className="text-left p-4 font-medium">Stock</th>
+                  <th className="text-left p-4 font-medium">Vencimiento</th>
                   <th className="text-left p-4 font-medium">Margen</th>
                   <th className="text-left p-4 font-medium">Estado</th>
                   <th className="text-right p-4 font-medium">Acciones</th>
@@ -617,13 +1002,48 @@ export function ProductsModule() {
                         </Badge>
                       </td>
                       <td className="p-4">
+                        {product.hasExpirationDate && product.expirationDate ? (
+                          (() => {
+                            const daysUntilExpiration = Math.ceil(
+                              (new Date(product.expirationDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+                            );
+                            const isExpired = daysUntilExpiration < 0;
+                            const isExpiringSoon = daysUntilExpiration > 0 && daysUntilExpiration <= (product.daysToExpireAlert || 7);
+                            
+                            return (
+                              <div className="flex flex-col gap-1">
+                                <Badge 
+                                  className={
+                                    isExpired ? "bg-red-600" : 
+                                    isExpiringSoon ? "bg-yellow-600" : 
+                                    "bg-green-600"
+                                  }
+                                >
+                                  {new Date(product.expirationDate).toLocaleDateString()}
+                                </Badge>
+                                {isExpired && (
+                                  <span className="text-xs text-red-600 font-medium">⚠️ Vencido</span>
+                                )}
+                                {isExpiringSoon && (
+                                  <span className="text-xs text-yellow-600 font-medium">
+                                    📅 {Math.abs(daysUntilExpiration)}d
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          <span className="text-sm text-muted-foreground">-</span>
+                        )}
+                      </td>
+                      <td className="p-4">
                         <div className="flex items-center">
                           {margin > 0 ? (
-                            <TrendingUp className="w-4 h-4 text-pos-success mr-1" />
+                            <TrendingUp className="w-4 h-4 text-emerald-600 mr-1" />
                           ) : (
-                            <TrendingDown className="w-4 h-4 text-pos-danger mr-1" />
+                            <TrendingDown className="w-4 h-4 text-red-600 mr-1" />
                           )}
-                          <span className={margin > 0 ? "text-pos-success" : "text-pos-danger"}>
+                          <span className={margin > 0 ? "text-emerald-600" : "text-red-600"}>
                             {margin.toFixed(1)}%
                           </span>
                         </div>
@@ -641,18 +1061,19 @@ export function ProductsModule() {
                                 <Edit className="h-4 w-4" />
                               </Button>
                             </DialogTrigger>
-                            <DialogContent className="max-w-4xl max-h-[90vh] glass overflow-hidden flex flex-col">
-                              <DialogHeader className="flex-shrink-0">
+                            <DialogContent className="max-w-3xl max-h-[85vh] glass overflow-hidden">
+                              <DialogHeader>
                                 <DialogTitle>Editar Producto</DialogTitle>
                                 <DialogDescription>
-                                  Modifica la información del producto.
+                                  Modifica la información del producto. Los campos marcados con * son obligatorios.
                                 </DialogDescription>
                               </DialogHeader>
-                              <div className="flex-1 overflow-y-auto scrollbar-sidebar pr-2">
+                              <div className="overflow-y-auto pr-2 -mr-2 max-h-[calc(85vh-140px)]">
                                 <ProductForm
                                   product={product}
+                                  availableCategories={categories}
                                   onSave={() => {
-                                    // Form handles the save logic now
+                                    loadProducts();
                                   }}
                                   onCancel={() => {}}
                                 />
@@ -662,7 +1083,7 @@ export function ProductsModule() {
                           
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 text-pos-danger">
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </AlertDialogTrigger>
@@ -670,12 +1091,15 @@ export function ProductsModule() {
                               <AlertDialogHeader>
                                 <AlertDialogTitle>¿Eliminar producto?</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  Esta acción no se puede deshacer. El producto será eliminado permanentemente del inventario.
+                                  Esta acción no se puede deshacer. El producto será marcado como inactivo en el inventario.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => handleDeleteProduct(product.id)}>
+                                <AlertDialogAction 
+                                  onClick={() => handleDeleteProduct(product.id)}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
                                   Eliminar
                                 </AlertDialogAction>
                               </AlertDialogFooter>

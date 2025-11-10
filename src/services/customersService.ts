@@ -16,6 +16,9 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
+// Detectar si estamos en Electron
+const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
+
 export interface Customer {
   id: string;
   name: string;
@@ -91,23 +94,134 @@ class CustomersService {
         updatedAt: timestamp,
       };
 
+      // Guardar en Firebase
+      console.log('💾 Guardando cliente en Firebase:', customerRef.id);
       await setDoc(customerRef, firebaseCustomer);
+      console.log('✅ Cliente guardado en Firebase exitosamente');
 
-      return {
+      const createdCustomer = {
         ...customerData,
         id: customerRef.id,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
-    } catch (error) {
-      console.error('Error creating customer:', error);
-      throw new Error('No se pudo crear el cliente');
+
+      // 💾 GUARDAR EN SQLITE (ELECTRON)
+      if (isElectron && (window as any).electronAPI) {
+        try {
+          const electronCustomer = {
+            id: customerRef.id,
+            name: customerData.name,
+            email: customerData.email || null,
+            phone: customerData.phone || null,
+            address: customerData.address || null,
+            city: null, // No está en el tipo Customer pero SQLite lo tiene
+            tax_id: customerData.taxId || null,
+            type: customerData.type || 'regular',
+            notes: customerData.notes || null,
+            points: customerData.points || 0,
+            total_spent: customerData.totalSpent || 0,
+            visits: customerData.visits || 0,
+            total_purchases: customerData.totalPurchases || 0,
+            last_purchase_date: customerData.lastPurchase?.toISOString() || null,
+            last_visit: customerData.lastVisit?.toISOString() || null,
+            registered_at: customerData.registeredAt?.toISOString() || new Date().toISOString(),
+            is_active: customerData.isActive ? 1 : 0,
+          };
+          
+          await (window as any).electronAPI.db.customers.cache([electronCustomer]);
+          console.log('✅ Cliente guardado en SQLite:', customerRef.id);
+        } catch (electronError) {
+          console.error('⚠️ Error guardando en SQLite:', electronError);
+          // No lanzar error, Firebase ya se guardó
+        }
+      } else {
+        console.log('ℹ️ Modo web: SQLite no disponible, solo guardado en Firebase');
+      }
+
+      return createdCustomer;
+    } catch (error: any) {
+      console.error('❌ Error creating customer:', error);
+      console.error('Error details:', error.message, error.code);
+      
+      // Mensaje de error más específico
+      if (error.code === 'permission-denied') {
+        throw new Error('No tienes permisos para crear clientes. Verifica las reglas de Firestore.');
+      } else if (error.code === 'unavailable') {
+        throw new Error('Servicio no disponible. Verifica tu conexión a internet.');
+      } else {
+        throw new Error(`No se pudo crear el cliente: ${error.message || 'Error desconocido'}`);
+      }
     }
   }
 
   // Get all customers
   async getCustomers(filters?: CustomerFilters): Promise<Customer[]> {
     try {
+      // 💾 LEER DE SQLITE EN ELECTRON (modo offline primero)
+      if (isElectron && (window as any).electronAPI) {
+        try {
+          // Intentar obtener clientes de SQLite usando búsqueda vacía (devuelve todos)
+          const electronCustomers = await (window as any).electronAPI.db.customers.search('');
+          
+          if (electronCustomers && electronCustomers.length > 0) {
+            console.log('📦 Clientes cargados desde SQLite:', electronCustomers.length);
+            
+            // Convertir clientes de SQLite a formato Customer
+            let customers = electronCustomers.map((c: any) => ({
+              id: c.id,
+              name: c.name,
+              email: c.email || undefined,
+              phone: c.phone || undefined,
+              address: c.address || undefined,
+              taxId: c.tax_id || undefined,
+              type: c.type || 'regular',
+              points: c.points || 0,
+              totalSpent: c.total_spent || 0,
+              visits: c.visits || 0,
+              totalPurchases: c.total_purchases || 0,
+              lastPurchase: c.last_purchase_date ? new Date(c.last_purchase_date) : undefined,
+              lastVisit: c.last_visit ? new Date(c.last_visit) : undefined,
+              registeredAt: c.registered_at ? new Date(c.registered_at) : undefined,
+              notes: c.notes || undefined,
+              isActive: Boolean(c.is_active),
+              createdAt: new Date(c.created_at || Date.now()),
+              updatedAt: new Date(c.updated_at || Date.now()),
+            } as Customer));
+
+            // Aplicar filtros
+            if (filters?.type) {
+              customers = customers.filter(customer => customer.type === filters.type);
+            }
+
+            if (filters?.isActive !== undefined) {
+              customers = customers.filter(customer => customer.isActive === filters.isActive);
+            }
+
+            if (filters?.searchTerm) {
+              const searchTerm = filters.searchTerm.toLowerCase();
+              customers = customers.filter(customer =>
+                customer.name.toLowerCase().includes(searchTerm) ||
+                customer.email?.toLowerCase().includes(searchTerm) ||
+                customer.phone?.includes(searchTerm) ||
+                customer.taxId?.includes(searchTerm)
+              );
+            }
+
+            if (filters?.hasCredit) {
+              customers = customers.filter(customer => 
+                customer.creditLimit && customer.creditLimit > 0
+              );
+            }
+
+            return customers;
+          }
+        } catch (electronError) {
+          console.warn('⚠️ Error leyendo de SQLite, intentando Firebase:', electronError);
+        }
+      }
+
+      // FALLBACK: Leer de Firebase si no hay SQLite o falló
       let customerQuery = query(this.collectionRef, orderBy('name'));
 
       if (filters?.type) {

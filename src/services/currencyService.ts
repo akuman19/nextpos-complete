@@ -1,4 +1,5 @@
 // Sistema de gestión de monedas múltiples con conversión automática
+import { eventBus, SystemEvents } from './eventBus';
 
 export interface Currency {
   code: string; // ISO 4217 currency code (USD, EUR, MXN, etc.)
@@ -15,6 +16,16 @@ export interface Currency {
   flag?: string; // Emoji o URL de bandera
 }
 
+export interface SalesGoals {
+  daily: number; // Meta de ventas diaria
+  monthly: number; // Meta de ventas mensual
+  currency: string; // Moneda de las metas
+  enabled: boolean; // Si las metas están habilitadas
+  notifyOnAchievement: boolean; // Notificar cuando se alcance la meta
+  notifyOnMilestone: boolean; // Notificar en hitos (50%, 75%, 90%)
+  lastUpdated?: Date;
+}
+
 export interface CurrencyConfiguration {
   baseCurrency: string; // Moneda base para conversiones
   defaultCurrency: string; // Moneda por defecto para mostrar precios
@@ -23,6 +34,7 @@ export interface CurrencyConfiguration {
   showCurrencySelector: boolean;
   roundingMethod: 'round' | 'floor' | 'ceil';
   lastRateUpdate?: Date;
+  salesGoals?: SalesGoals; // Metas de ventas
 }
 
 export interface ExchangeRateProvider {
@@ -55,12 +67,21 @@ export class CurrencyService {
   // Configuración por defecto
   private getDefaultConfiguration(): CurrencyConfiguration {
     return {
-      baseCurrency: 'USD',
-      defaultCurrency: 'USD',
+      baseCurrency: 'COP', // Cambiar a COP por defecto para Colombia
+      defaultCurrency: 'COP',
       autoUpdateRates: false,
       updateInterval: 60, // 1 hora
       showCurrencySelector: true,
-      roundingMethod: 'round'
+      roundingMethod: 'round',
+      salesGoals: {
+        daily: 1000000, // 1 millón COP por día
+        monthly: 30000000, // 30 millones COP por mes
+        currency: 'COP',
+        enabled: false, // Deshabilitado por defecto
+        notifyOnAchievement: true,
+        notifyOnMilestone: true,
+        lastUpdated: new Date()
+      }
     };
   }
 
@@ -76,7 +97,7 @@ export class CurrencyService {
         thousandsSeparator: ',',
         decimalSeparator: '.',
         isActive: true,
-        exchangeRate: 1.0, // Moneda base
+        exchangeRate: 0.00025, // 1 COP = 0.00025 USD aprox
         country: 'US',
         flag: '🇺🇸'
       },
@@ -102,7 +123,7 @@ export class CurrencyService {
         thousandsSeparator: ',',
         decimalSeparator: '.',
         isActive: true,
-        exchangeRate: 17.5,
+        exchangeRate: 0.0042, // 1 COP = 0.0042 MXN aprox
         country: 'MX',
         flag: '🇲🇽'
       },
@@ -166,8 +187,8 @@ export class CurrencyService {
         decimalPlaces: 0,
         thousandsSeparator: '.',
         decimalSeparator: ',',
-        isActive: false,
-        exchangeRate: 4200.0,
+        isActive: true, // Activar COP por defecto
+        exchangeRate: 1.0, // Hacer COP la moneda base
         country: 'CO',
         flag: '🇨🇴'
       },
@@ -265,6 +286,8 @@ export class CurrencyService {
     if (!this.getCurrency(currency.code)) {
       this.currencies.push(currency);
       this.saveCurrencies();
+      // 🔔 Emitir evento de cambio
+      eventBus.emit(SystemEvents.CURRENCY_ADDED, { currency });
     }
   }
 
@@ -274,6 +297,8 @@ export class CurrencyService {
     if (index !== -1) {
       this.currencies[index] = currency;
       this.saveCurrencies();
+      // 🔔 Emitir evento de cambio
+      eventBus.emit(SystemEvents.CURRENCY_UPDATED, { currency });
     }
   }
 
@@ -287,6 +312,8 @@ export class CurrencyService {
 
     this.currencies = this.currencies.filter(c => c.code !== currencyCode);
     this.saveCurrencies();
+    // 🔔 Emitir evento de cambio
+    eventBus.emit(SystemEvents.CURRENCY_DELETED, { currencyCode });
   }
 
   // Activar/desactivar moneda
@@ -385,6 +412,9 @@ export class CurrencyService {
       this.configuration.lastRateUpdate = new Date();
       this.saveCurrencies();
       this.saveConfiguration();
+      
+      // 🔔 Emitir evento de actualización de tasas
+      eventBus.emit(SystemEvents.CURRENCY_RATES_UPDATED, { rates });
 
       return true;
     } catch (error) {
@@ -401,6 +431,11 @@ export class CurrencyService {
   updateConfiguration(config: Partial<CurrencyConfiguration>): void {
     this.configuration = { ...this.configuration, ...config };
     this.saveConfiguration();
+    // 🔔 Emitir evento de cambio de configuración
+    eventBus.emit(SystemEvents.CONFIG_UPDATED, { 
+      type: 'currency', 
+      configuration: this.configuration 
+    });
   }
 
   // Establecer moneda por defecto
@@ -409,6 +444,12 @@ export class CurrencyService {
     if (currency && currency.isActive) {
       this.configuration.defaultCurrency = currencyCode;
       this.saveConfiguration();
+      // 🔔 Emitir evento de cambio de moneda
+      eventBus.emit(SystemEvents.CURRENCY_CHANGED, { 
+        currencyCode, 
+        type: 'default',
+        currency 
+      });
     }
   }
 
@@ -432,6 +473,12 @@ export class CurrencyService {
       this.configuration.baseCurrency = currencyCode;
       this.saveCurrencies();
       this.saveConfiguration();
+      // 🔔 Emitir evento de cambio de moneda base
+      eventBus.emit(SystemEvents.CURRENCY_CHANGED, { 
+        currencyCode, 
+        type: 'base',
+        currency 
+      });
     }
   }
 
@@ -479,6 +526,197 @@ export class CurrencyService {
     };
   }
 
+  // ==================== GESTIÓN DE METAS DE VENTAS ====================
+
+  // Obtener metas de ventas
+  getSalesGoals(): SalesGoals {
+    return this.configuration.salesGoals || {
+      daily: 0,
+      monthly: 0,
+      currency: this.configuration.defaultCurrency,
+      enabled: false,
+      notifyOnAchievement: true,
+      notifyOnMilestone: true
+    };
+  }
+
+  // Actualizar metas de ventas
+  updateSalesGoals(goals: Partial<SalesGoals>): void {
+    const currentGoals = this.getSalesGoals();
+    this.configuration.salesGoals = {
+      ...currentGoals,
+      ...goals,
+      lastUpdated: new Date()
+    };
+    
+    this.saveConfiguration();
+    
+    // 🔔 Emitir evento de cambio de metas
+    eventBus.emit(SystemEvents.CONFIG_UPDATED, { 
+      type: 'sales_goals', 
+      goals: this.configuration.salesGoals 
+    });
+  }
+
+  // Habilitar/deshabilitar metas
+  toggleSalesGoals(enabled: boolean): void {
+    const currentGoals = this.getSalesGoals();
+    this.configuration.salesGoals = {
+      ...currentGoals,
+      enabled,
+      lastUpdated: new Date()
+    };
+    
+    this.saveConfiguration();
+    
+    // 🔔 Emitir evento de cambio de metas
+    eventBus.emit(SystemEvents.CONFIG_UPDATED, { 
+      type: 'sales_goals_toggle', 
+      enabled,
+      goals: this.configuration.salesGoals 
+    });
+  }
+
+  // Calcular progreso hacia la meta diaria
+  calculateDailyGoalProgress(totalSalesToday: number): {
+    current: number;
+    goal: number;
+    percentage: number;
+    remaining: number;
+    achieved: boolean;
+    milestone?: string; // '50%', '75%', '90%', '100%'
+  } {
+    const goals = this.getSalesGoals();
+    
+    if (!goals.enabled || goals.daily <= 0) {
+      return {
+        current: totalSalesToday,
+        goal: goals.daily,
+        percentage: 0,
+        remaining: goals.daily,
+        achieved: false
+      };
+    }
+
+    const percentage = (totalSalesToday / goals.daily) * 100;
+    const remaining = Math.max(0, goals.daily - totalSalesToday);
+    const achieved = totalSalesToday >= goals.daily;
+
+    // Determinar hito alcanzado
+    let milestone: string | undefined;
+    if (percentage >= 100) milestone = '100%';
+    else if (percentage >= 90) milestone = '90%';
+    else if (percentage >= 75) milestone = '75%';
+    else if (percentage >= 50) milestone = '50%';
+
+    return {
+      current: totalSalesToday,
+      goal: goals.daily,
+      percentage: Math.min(100, percentage),
+      remaining,
+      achieved,
+      milestone
+    };
+  }
+
+  // Calcular progreso hacia la meta mensual
+  calculateMonthlyGoalProgress(totalSalesThisMonth: number): {
+    current: number;
+    goal: number;
+    percentage: number;
+    remaining: number;
+    achieved: boolean;
+    milestone?: string;
+    daysInMonth: number;
+    daysElapsed: number;
+    averagePerDay: number;
+    requiredPerDay: number;
+    projectedTotal: number;
+    onTrack: boolean;
+  } {
+    const goals = this.getSalesGoals();
+    
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysElapsed = now.getDate();
+    const daysRemaining = daysInMonth - daysElapsed;
+    
+    if (!goals.enabled || goals.monthly <= 0) {
+      return {
+        current: totalSalesThisMonth,
+        goal: goals.monthly,
+        percentage: 0,
+        remaining: goals.monthly,
+        achieved: false,
+        daysInMonth,
+        daysElapsed,
+        averagePerDay: 0,
+        requiredPerDay: 0,
+        projectedTotal: 0,
+        onTrack: false
+      };
+    }
+
+    const percentage = (totalSalesThisMonth / goals.monthly) * 100;
+    const remaining = Math.max(0, goals.monthly - totalSalesThisMonth);
+    const achieved = totalSalesThisMonth >= goals.monthly;
+
+    // Calcular métricas
+    const averagePerDay = daysElapsed > 0 ? totalSalesThisMonth / daysElapsed : 0;
+    const requiredPerDay = daysRemaining > 0 ? remaining / daysRemaining : 0;
+    const projectedTotal = averagePerDay * daysInMonth;
+    const onTrack = projectedTotal >= goals.monthly;
+
+    // Determinar hito alcanzado
+    let milestone: string | undefined;
+    if (percentage >= 100) milestone = '100%';
+    else if (percentage >= 90) milestone = '90%';
+    else if (percentage >= 75) milestone = '75%';
+    else if (percentage >= 50) milestone = '50%';
+
+    return {
+      current: totalSalesThisMonth,
+      goal: goals.monthly,
+      percentage: Math.min(100, percentage),
+      remaining,
+      achieved,
+      milestone,
+      daysInMonth,
+      daysElapsed,
+      averagePerDay,
+      requiredPerDay,
+      projectedTotal,
+      onTrack
+    };
+  }
+
+  // Validar metas
+  validateSalesGoals(goals: Partial<SalesGoals>): string[] {
+    const errors: string[] = [];
+
+    if (goals.daily !== undefined && goals.daily < 0) {
+      errors.push('La meta diaria debe ser mayor o igual a 0');
+    }
+
+    if (goals.monthly !== undefined && goals.monthly < 0) {
+      errors.push('La meta mensual debe ser mayor o igual a 0');
+    }
+
+    if (goals.currency && !this.getCurrency(goals.currency)) {
+      errors.push('La moneda especificada no existe');
+    }
+
+    if (goals.daily !== undefined && goals.monthly !== undefined) {
+      // Validar que la meta mensual sea razonable respecto a la diaria
+      const estimatedMonthly = goals.daily * 30;
+      if (goals.monthly > 0 && goals.monthly < estimatedMonthly * 0.5) {
+        errors.push('La meta mensual parece inconsistente con la meta diaria (debería ser al menos 15 veces la meta diaria)');
+      }
+    }
+
+    return errors;
+  }
+
   // Exportar configuración
   exportConfiguration(): string {
     return JSON.stringify({
@@ -516,11 +754,22 @@ export class CurrencyService {
       const saved = localStorage.getItem('currencies');
       if (saved) {
         this.currencies = JSON.parse(saved);
+        // Convertir fechas de string a Date
+        this.currencies.forEach(currency => {
+          if (currency.lastUpdated && typeof currency.lastUpdated === 'string') {
+            currency.lastUpdated = new Date(currency.lastUpdated);
+          }
+        });
       }
 
       const configSaved = localStorage.getItem('currencyConfiguration');
       if (configSaved) {
-        this.configuration = { ...this.configuration, ...JSON.parse(configSaved) };
+        const parsedConfig = JSON.parse(configSaved);
+        // Convertir fecha de string a Date
+        if (parsedConfig.lastRateUpdate && typeof parsedConfig.lastRateUpdate === 'string') {
+          parsedConfig.lastRateUpdate = new Date(parsedConfig.lastRateUpdate);
+        }
+        this.configuration = { ...this.configuration, ...parsedConfig };
       }
     } catch (error) {
       console.error('Error loading currency configuration:', error);

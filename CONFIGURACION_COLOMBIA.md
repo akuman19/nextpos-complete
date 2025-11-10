@@ -1,6 +1,89 @@
-# 🇨🇴 Configuración de Pagos para Colombia - NextPOS
+# 🇨🇴 Configuración Completa para Colombia - NextPOS
 
-## Pasarelas Disponibles en Colombia
+## � Sistema Multi-País Integrado
+
+### ¿Cómo Funciona?
+
+NextPOS ahora incluye un **sistema automático de configuración por país** que al seleccionar un país aplica automáticamente:
+
+✅ **Moneda local** con formato correcto  
+✅ **Productos demo** del mercado local  
+✅ **Proveedores** locales reconocidos  
+✅ **Códigos de barras** reales del país  
+✅ **Configuración de impuestos** (IVA, exenciones)  
+✅ **Precios realistas** en la moneda local  
+
+### Países Disponibles
+
+| País | Moneda | IVA | Productos | Estado |
+|------|--------|-----|-----------|--------|
+| 🇨🇴 Colombia | COP | 19% | 7 productos | ✅ **Activo por defecto** |
+| 🇲🇽 México | MXN | 16% | 5 productos | ✅ Disponible |
+| 🇦🇷 Argentina | ARS | 21% | 3 productos | ✅ Disponible |
+
+### Cómo Cambiar de País
+
+1. **Ve a Configuración** en el menú lateral
+2. **Selecciona "Configuración por País"**
+3. **Elige tu país** de las opciones disponibles
+4. **Haz clic en "Aplicar configuración"**
+5. El sistema se recargará automáticamente con la nueva configuración
+
+O accede directamente a: `/configuracion/pais`
+
+---
+
+## �🏪 Productos y Categorías Colombianas
+
+### Productos Demo Configurados
+El sistema ahora incluye productos típicos colombianos:
+
+1. **Coca-Cola 400ml** - $3.500 COP
+   - Código: 7702011057532
+   - Categoría: Bebidas y Refrescos
+   - Proveedor: Postobón
+
+2. **Pan Tajado Bimbo** - $8.900 COP
+   - Código: 7702001050017
+   - Categoría: Panadería y Pastelería
+   - Proveedor: Bimbo Colombia
+
+3. **Leche Alquería Entera 1L** - $5.500 COP
+   - Código: 7702001028795
+   - Categoría: Lácteos y Huevos
+   - Proveedor: Alquería
+
+4. **Arroz Diana 500g** - $3.200 COP
+   - Categoría: Despensa Básica
+   - Proveedor: Diana
+
+5. **Aceite Olis 1L** - $12.500 COP
+   - Categoría: Aceites y Condimentos
+   - Proveedor: Olis
+
+6. **Panela Doña Panela 500g** - $4.800 COP
+   - Categoría: Despensa Básica
+   - Proveedor: Doña Panela
+
+7. **Chocolate Corona 500g** - $7.900 COP
+   - Categoría: Botanas y Dulces
+   - Proveedor: Nacional de Chocolates
+
+### Terminología Colombiana
+- ✅ "Gaseosa" en lugar de "refresco"
+- ✅ "Pan tajado" en lugar de "pan de caja"
+- ✅ Precios sin decimales (COP no usa centavos)
+- ✅ Proveedores locales colombianos
+
+## 💰 Moneda y Formato
+- **Moneda**: Peso Colombiano (COP)
+- **Símbolo**: $
+- **Formato**: $3.500 (punto como separador de miles)
+- **Sin decimales**: Los precios no incluyen centavos
+
+## 💳 Pasarelas de Pago Disponibles
+
+### Pasarelas Configuradas
 
 ### ✅ **Stripe Colombia**
 - **Monedas soportadas:** COP (Pesos Colombianos), USD

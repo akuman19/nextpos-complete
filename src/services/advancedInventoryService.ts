@@ -1,4 +1,5 @@
 // Servicio completo de gestión avanzada de inventario
+import { eventBus, SystemEvents } from './eventBus';
 
 export interface Batch {
   id: string;
@@ -42,7 +43,7 @@ export interface StockMovement {
   id: string;
   productId: string;
   batchId?: string;
-  type: 'in' | 'out' | 'transfer' | 'adjustment' | 'expired' | 'damaged';
+  type: 'in' | 'out' | 'adjustment' | 'expired' | 'damaged';
   quantity: number;
   previousStock: number;
   newStock: number;
@@ -69,32 +70,6 @@ export interface ReorderAlert {
   lastOrderDate?: Date;
   status: 'pending' | 'ordered' | 'received' | 'dismissed';
   createdAt: Date;
-}
-
-export interface TransferRequest {
-  id: string;
-  fromLocation: string;
-  toLocation: string;
-  requestedBy: string;
-  approvedBy?: string;
-  status: 'pending' | 'approved' | 'in_transit' | 'completed' | 'cancelled';
-  items: TransferItem[];
-  requestDate: Date;
-  approvalDate?: Date;
-  completionDate?: Date;
-  notes?: string;
-  trackingNumber?: string;
-}
-
-export interface TransferItem {
-  productId: string;
-  productName: string;
-  batchId?: string;
-  requestedQuantity: number;
-  approvedQuantity?: number;
-  transferredQuantity?: number;
-  receivedQuantity?: number;
-  cost: number;
 }
 
 export interface ExpirationAlert {
@@ -130,7 +105,6 @@ export class AdvancedInventoryService {
   private batches: Batch[] = [];
   private stockMovements: StockMovement[] = [];
   private reorderAlerts: ReorderAlert[] = [];
-  private transferRequests: TransferRequest[] = [];
   private expirationAlerts: ExpirationAlert[] = [];
   private barcodeConfig: BarcodeConfig;
   private locations: string[] = ['Almacén Principal', 'Sucursal Centro', 'Sucursal Norte', 'Sucursal Sur'];
@@ -187,6 +161,24 @@ export class AdvancedInventoryService {
     });
 
     this.saveBatches();
+    
+    // ✅ Emitir eventos
+    eventBus.emit(SystemEvents.BATCH_CREATED, {
+      batch: newBatch,
+      productId: batch.productId
+    });
+    
+    // ✅ Notificar actualización de stock
+    const product = this.products.find(p => p.id === batch.productId);
+    if (product) {
+      eventBus.emit(SystemEvents.STOCK_UPDATED, {
+        productId: batch.productId,
+        newStock: product.stock,
+        change: batch.quantity,
+        source: 'batch'
+      });
+    }
+    
     return newBatch;
   }
 
@@ -245,6 +237,24 @@ export class AdvancedInventoryService {
     this.updateProductStock(productId);
     this.saveBatches();
 
+    // ✅ Emitir eventos
+    eventBus.emit(SystemEvents.BATCH_CONSUMED, {
+      productId,
+      consumed,
+      remaining: remainingToConsume
+    });
+    
+    // ✅ Notificar actualización de stock
+    const product = this.products.find(p => p.id === productId);
+    if (product) {
+      eventBus.emit(SystemEvents.STOCK_UPDATED, {
+        productId,
+        newStock: product.stock,
+        change: -quantity,
+        source: 'batch'
+      });
+    }
+
     return {
       consumed,
       remaining: remainingToConsume
@@ -297,6 +307,23 @@ export class AdvancedInventoryService {
           location: batch.location,
           suggestedAction
         });
+        
+        // ✅ Emitir alerta de vencimiento
+        eventBus.emit(SystemEvents.EXPIRATION_ALERT, {
+          alert: {
+            id: `exp_${batch.id}_${Date.now()}`,
+            productId: batch.productId,
+            productName: product.name,
+            batchId: batch.id,
+            batchNumber: batch.batchNumber,
+            expirationDate,
+            quantity: batch.quantity,
+            daysUntilExpiration,
+            alertLevel,
+            location: batch.location,
+            suggestedAction
+          }
+        });
       });
 
     this.expirationAlerts = alerts;
@@ -318,9 +345,28 @@ export class AdvancedInventoryService {
         userName: 'Sistema'
       });
 
+      const previousQuantity = batch.quantity;
       batch.quantity = 0;
       this.updateProductStock(batch.productId);
       this.saveBatches();
+      
+      // ✅ Emitir eventos
+      eventBus.emit(SystemEvents.BATCH_EXPIRED, {
+        batch,
+        productId: batch.productId,
+        expiredQuantity: previousQuantity
+      });
+      
+      // ✅ Notificar actualización de stock
+      const product = this.products.find(p => p.id === batch.productId);
+      if (product) {
+        eventBus.emit(SystemEvents.STOCK_UPDATED, {
+          productId: batch.productId,
+          newStock: product.stock,
+          change: -previousQuantity,
+          source: 'expiration'
+        });
+      }
     }
   }
 
@@ -392,6 +438,21 @@ export class AdvancedInventoryService {
     product.lastUpdated = new Date();
     
     this.saveProducts();
+    
+    // ✅ Emitir eventos
+    if (!barcode) {
+      eventBus.emit(SystemEvents.BARCODE_GENERATED, {
+        productId,
+        barcode: newBarcode
+      });
+    }
+    
+    eventBus.emit(SystemEvents.BARCODE_ASSIGNED, {
+      productId,
+      barcode: newBarcode,
+      productName: product.name
+    });
+    
     return newBarcode;
   }
 
@@ -439,6 +500,24 @@ export class AdvancedInventoryService {
           leadTime: product.leadTimeDays,
           status: 'pending',
           createdAt: today
+        });
+        
+        // ✅ Emitir alerta de reorden
+        eventBus.emit(SystemEvents.REORDER_ALERT, {
+          alert: {
+            id: `reorder_${product.id}_${Date.now()}`,
+            productId: product.id,
+            productName: product.name,
+            currentStock: product.stock,
+            reorderPoint: product.reorderPoint,
+            suggestedQuantity,
+            priority,
+            estimatedStockoutDate,
+            supplier: product.supplier,
+            leadTime: product.leadTimeDays,
+            status: 'pending',
+            createdAt: today
+          }
         });
       }
     });
@@ -495,116 +574,16 @@ export class AdvancedInventoryService {
     if (alert) {
       alert.status = status;
       this.saveReorderAlerts();
-    }
-  }
-
-  // === TRANSFERENCIAS ENTRE SUCURSALES ===
-
-  createTransferRequest(request: Omit<TransferRequest, 'id' | 'requestDate' | 'status'>): TransferRequest {
-    const newRequest: TransferRequest = {
-      ...request,
-      id: `transfer_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      requestDate: new Date(),
-      status: 'pending'
-    };
-
-    this.transferRequests.push(newRequest);
-    this.saveTransferRequests();
-    return newRequest;
-  }
-
-  approveTransferRequest(requestId: string, approvedBy: string, approvedItems?: TransferItem[]): void {
-    const request = this.transferRequests.find(r => r.id === requestId);
-    if (!request || request.status !== 'pending') {
-      throw new Error('Solicitud no válida para aprobación');
-    }
-
-    request.status = 'approved';
-    request.approvedBy = approvedBy;
-    request.approvalDate = new Date();
-
-    if (approvedItems) {
-      // Actualizar cantidades aprobadas
-      request.items.forEach((item, index) => {
-        const approvedItem = approvedItems.find(ai => ai.productId === item.productId);
-        if (approvedItem) {
-          item.approvedQuantity = approvedItem.approvedQuantity;
-        }
-      });
-    } else {
-      // Aprobar todas las cantidades solicitadas
-      request.items.forEach(item => {
-        item.approvedQuantity = item.requestedQuantity;
-      });
-    }
-
-    this.saveTransferRequests();
-  }
-
-  executeTransfer(requestId: string): void {
-    const request = this.transferRequests.find(r => r.id === requestId);
-    if (!request || request.status !== 'approved') {
-      throw new Error('Solicitud no válida para transferencia');
-    }
-
-    request.status = 'in_transit';
-    request.trackingNumber = `TRK${Date.now()}`;
-
-    // Procesar transferencias de stock
-    request.items.forEach(item => {
-      if (item.approvedQuantity && item.approvedQuantity > 0) {
-        // Reducir stock en ubicación origen
-        this.logStockMovement({
-          productId: item.productId,
-          type: 'transfer',
-          quantity: -item.approvedQuantity,
-          reason: `Transferencia a ${request.toLocation}`,
-          userId: request.approvedBy || 'system',
-          userName: request.approvedBy || 'Sistema',
-          reference: requestId,
-          fromLocation: request.fromLocation,
-          toLocation: request.toLocation
-        });
-
-        item.transferredQuantity = item.approvedQuantity;
-      }
-    });
-
-    this.saveTransferRequests();
-  }
-
-  completeTransfer(requestId: string, receivedItems: { productId: string; receivedQuantity: number }[]): void {
-    const request = this.transferRequests.find(r => r.id === requestId);
-    if (!request || request.status !== 'in_transit') {
-      throw new Error('Solicitud no válida para completar');
-    }
-
-    request.status = 'completed';
-    request.completionDate = new Date();
-
-    // Actualizar stock en ubicación destino
-    request.items.forEach(item => {
-      const receivedItem = receivedItems.find(ri => ri.productId === item.productId);
-      const receivedQty = receivedItem ? receivedItem.receivedQuantity : 0;
       
-      item.receivedQuantity = receivedQty;
-
-      if (receivedQty > 0) {
-        this.logStockMovement({
-          productId: item.productId,
-          type: 'transfer',
-          quantity: receivedQty,
-          reason: `Recepción de transferencia desde ${request.fromLocation}`,
-          userId: 'system',
-          userName: 'Sistema',
-          reference: requestId,
-          fromLocation: request.fromLocation,
-          toLocation: request.toLocation
+      // ✅ Emitir evento de alerta descartada
+      if (status === 'dismissed') {
+        eventBus.emit(SystemEvents.ALERT_DISMISSED, {
+          alertId,
+          alertType: 'reorder',
+          productId: alert.productId
         });
       }
-    });
-
-    this.saveTransferRequests();
+    }
   }
 
   // === MÉTODOS AUXILIARES ===
@@ -687,10 +666,6 @@ export class AdvancedInventoryService {
     return this.reorderAlerts.filter(alert => alert.status === 'pending');
   }
 
-  getTransferRequests(): TransferRequest[] {
-    return [...this.transferRequests];
-  }
-
   getExpirationAlerts(): ExpirationAlert[] {
     return [...this.expirationAlerts];
   }
@@ -716,7 +691,6 @@ export class AdvancedInventoryService {
     this.loadBatches();
     this.loadStockMovements();
     this.loadReorderAlerts();
-    this.loadTransferRequests();
     this.loadBarcodeConfig();
 
     if (this.products.length === 0) {
@@ -728,59 +702,135 @@ export class AdvancedInventoryService {
     const sampleProducts: Product[] = [
       {
         id: 'prod_001',
-        name: 'Leche Entera 1L',
-        sku: 'LECHE001',
-        category: 'Lácteos',
-        price: 2.50,
-        cost: 1.80,
-        stock: 45,
-        minStock: 20,
-        maxStock: 100,
-        reorderPoint: 30,
-        leadTimeDays: 3,
+        name: 'Leche Alquería Entera 1L',
+        sku: 'LAC-ALQ-001',
+        category: 'Lácteos y Huevos',
+        price: 5500,
+        cost: 4200,
+        stock: 80,
+        minStock: 15,
+        maxStock: 150,
+        reorderPoint: 20,
+        leadTimeDays: 2,
         hasExpiration: true,
         trackBatches: true,
         barcodeFormat: 'EAN13',
-        location: 'Almacén Principal',
-        supplier: 'Lácteos del Valle',
+        location: 'Nevera 1',
+        supplier: 'Alquería',
         lastUpdated: new Date()
       },
       {
         id: 'prod_002',
-        name: 'Pan Integral 500g',
-        sku: 'PAN002',
-        category: 'Panadería',
-        price: 3.20,
-        cost: 2.10,
-        stock: 25,
-        minStock: 15,
+        name: 'Pan Tajado Bimbo',
+        sku: 'PAN-BIM-002',
+        category: 'Panadería y Pastelería',
+        price: 8900,
+        cost: 6500,
+        stock: 45,
+        minStock: 10,
         maxStock: 80,
-        reorderPoint: 20,
+        reorderPoint: 15,
         leadTimeDays: 1,
         hasExpiration: true,
         trackBatches: true,
         barcodeFormat: 'EAN13',
-        location: 'Almacén Principal',
-        supplier: 'Panadería Central',
+        location: 'Estante Principal',
+        supplier: 'Bimbo Colombia',
         lastUpdated: new Date()
       },
       {
         id: 'prod_003',
-        name: 'Arroz Blanco 1kg',
-        sku: 'ARROZ003',
-        category: 'Granos',
-        price: 4.50,
-        cost: 3.20,
-        stock: 120,
-        minStock: 50,
-        maxStock: 200,
-        reorderPoint: 75,
-        leadTimeDays: 7,
+        name: 'Arroz Diana 500g',
+        sku: 'DES-ARR-003',
+        category: 'Despensa Básica',
+        price: 3200,
+        cost: 2400,
+        stock: 65,
+        minStock: 20,
+        maxStock: 120,
+        reorderPoint: 30,
+        leadTimeDays: 5,
         hasExpiration: false,
         trackBatches: false,
-        barcodeFormat: 'CODE128',
-        location: 'Almacén Principal',
-        supplier: 'Distribuidora de Granos',
+        barcodeFormat: 'EAN13',
+        location: 'Bodega Principal',
+        supplier: 'Diana',
+        lastUpdated: new Date()
+      },
+      {
+        id: 'prod_004',
+        name: 'Coca-Cola 400ml',
+        sku: 'BEB-COC-004',
+        category: 'Bebidas y Refrescos',
+        price: 3500,
+        cost: 2200,
+        stock: 120,
+        minStock: 20,
+        maxStock: 250,
+        reorderPoint: 30,
+        leadTimeDays: 2,
+        hasExpiration: true,
+        trackBatches: true,
+        barcodeFormat: 'EAN13',
+        location: 'Estante Bebidas',
+        supplier: 'Postobón',
+        lastUpdated: new Date()
+      },
+      {
+        id: 'prod_005',
+        name: 'Aceite Olis 1L',
+        sku: 'ACE-OLI-005',
+        category: 'Aceites y Condimentos',
+        price: 12500,
+        cost: 9800,
+        stock: 30,
+        minStock: 10,
+        maxStock: 60,
+        reorderPoint: 15,
+        leadTimeDays: 4,
+        hasExpiration: true,
+        trackBatches: false,
+        barcodeFormat: 'EAN13',
+        location: 'Estante Aceites',
+        supplier: 'Olis',
+        lastUpdated: new Date()
+      },
+      {
+        id: 'prod_006',
+        name: 'Panela Doña Panela 500g',
+        sku: 'DES-PAN-006',
+        category: 'Despensa Básica',
+        price: 4800,
+        cost: 3600,
+        stock: 40,
+        minStock: 15,
+        maxStock: 80,
+        reorderPoint: 20,
+        leadTimeDays: 3,
+        hasExpiration: false,
+        trackBatches: false,
+        barcodeFormat: 'EAN13',
+        location: 'Estante Dulces',
+        supplier: 'Doña Panela',
+        lastUpdated: new Date()
+      },
+      {
+        id: 'prod_007',
+        name: 'Chocolate Corona 500g',
+        sku: 'BOT-CHO-007',
+        category: 'Botanas y Dulces',
+        price: 7900,
+        cost: 5800,
+        stock: 35,
+        minStock: 10,
+        maxStock: 70,
+        reorderPoint: 15,
+        leadTimeDays: 3,
+        hasExpiration: true,
+        trackBatches: true,
+        barcodeFormat: 'EAN13',
+        location: 'Estante Chocolates',
+        supplier: 'Nacional de Chocolates',
         lastUpdated: new Date()
       }
     ];
@@ -900,22 +950,6 @@ export class AdvancedInventoryService {
         createdAt: new Date(a.createdAt),
         estimatedStockoutDate: a.estimatedStockoutDate ? new Date(a.estimatedStockoutDate) : undefined,
         lastOrderDate: a.lastOrderDate ? new Date(a.lastOrderDate) : undefined
-      }));
-    }
-  }
-
-  private saveTransferRequests(): void {
-    localStorage.setItem('advanced_inventory_transfers', JSON.stringify(this.transferRequests));
-  }
-
-  private loadTransferRequests(): void {
-    const saved = localStorage.getItem('advanced_inventory_transfers');
-    if (saved) {
-      this.transferRequests = JSON.parse(saved).map((t: any) => ({
-        ...t,
-        requestDate: new Date(t.requestDate),
-        approvalDate: t.approvalDate ? new Date(t.approvalDate) : undefined,
-        completionDate: t.completionDate ? new Date(t.completionDate) : undefined
       }));
     }
   }

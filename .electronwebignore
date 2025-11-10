@@ -1,0 +1,44 @@
+# Archivos específicos del deploy web de Electron
+
+# Directorios de build
+dist/
+release/
+electron-dist/
+
+# Archivos de Electron desktop
+electron/main.cjs
+electron/preload.cjs
+electron/database.cjs
+electron/cleanup.cjs
+
+# Backend Java
+Backend/
+
+# Archivos de desarrollo
+.env.local
+.env.development
+test-results.json
+firestore-debug.log
+
+# Archivos de configuración específicos
+.firebaserc.local
+firebase-debug.log
+
+# Dependencias nativas (no compatibles con web)
+node_modules/better-sqlite3/
+node_modules/escpos*/
+node_modules/electron/
+
+# Logs y temporales
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Sistema
+__pycache__/
+*.pyc
+*.pyo

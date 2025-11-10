@@ -61,12 +61,6 @@ const navigationGroups = [
         permission: { resource: "products", action: "read" }
       },
       { 
-        name: "Inventario Avanzado", 
-        href: "/inventario-avanzado", 
-        icon: Archive,
-        permission: { resource: "inventory", action: "read" }
-      },
-      { 
         name: "Escáner Códigos", 
         href: "/escaner", 
         icon: Scan,
@@ -118,24 +112,27 @@ const navigationGroups = [
         icon: Wallet,
         permission: { resource: "sales", action: "read" }
       },
-      { 
-        name: "Pagos", 
-        href: "/pagos", 
-        icon: CreditCard,
-        permission: { resource: "sales", action: "read" }
-      },
-      { 
-        name: "Demo Pagos", 
-        href: "/demo-pagos", 
-        icon: Split,
-        permission: { resource: "sales", action: "create" }
-      },
-      { 
-        name: "Pagos Reales", 
-        href: "/pagos-reales", 
-        icon: CreditCard,
-        permission: { resource: "sales", action: "create" }
-      },
+      // Pagos, Demo Pagos y Pagos Reales solo para versión web (no Electron)
+      ...((typeof window !== 'undefined' && !window.electronAPI) ? [
+        { 
+          name: "Pagos", 
+          href: "/pagos", 
+          icon: CreditCard,
+          permission: { resource: "sales", action: "read" }
+        },
+        { 
+          name: "Demo Pagos", 
+          href: "/demo-pagos", 
+          icon: Split,
+          permission: { resource: "sales", action: "create" }
+        },
+        { 
+          name: "Pagos Reales", 
+          href: "/pagos-reales", 
+          icon: CreditCard,
+          permission: { resource: "sales", action: "create" }
+        },
+      ] : []),
     ]
   },
   {
@@ -165,12 +162,6 @@ const navigationGroups = [
     title: "Sistema",
     items: [
       { 
-        name: "Usuarios", 
-        href: "/usuarios", 
-        icon: UserCog,
-        permission: { resource: "users", action: "read" }
-      },
-      { 
         name: "Hardware", 
         href: "/hardware", 
         icon: Printer,
@@ -182,23 +173,32 @@ const navigationGroups = [
         icon: Printer,
         permission: { resource: "config", action: "manage" }
       },
-      { 
-        name: "Plantillas", 
-        href: "/plantillas-recibo", 
-        icon: FileText,
-        permission: { resource: "config", action: "manage" }
-      },
-      { 
-        name: "Webhooks", 
-        href: "/webhooks", 
-        icon: Webhook,
-        adminOnly: true
-      },
+      // Plantillas y Webhooks solo en versión web (no Electron)
+      ...((typeof window !== 'undefined' && !window.electronAPI) ? [
+        { 
+          name: "Plantillas", 
+          href: "/plantillas-recibo", 
+          icon: FileText,
+          permission: { resource: "config", action: "manage" }
+        },
+        {
+          name: "Webhooks", 
+          href: "/webhooks", 
+          icon: Webhook,
+          adminOnly: true
+        }
+      ] : []),
       { 
         name: "Configuración", 
         href: "/configuracion", 
         icon: Settings,
         permission: { resource: "config", action: "read" }
+      },
+      { 
+        name: "Usuarios", 
+        href: "/configuracion?tab=users", 
+        icon: UserCog,
+        permission: { resource: "users", action: "read" }
       },
     ]
   }
@@ -220,7 +220,6 @@ interface NavItemProps {
 
 const NavItem: React.FC<NavItemProps> = ({ item, isActive, isCollapsed, onItemClick }) => {
   const Icon = item.icon;
-  const { hasRole } = useAuth();
 
   const linkContent = (
     <NavLink
@@ -245,34 +244,7 @@ const NavItem: React.FC<NavItemProps> = ({ item, isActive, isCollapsed, onItemCl
     </NavLink>
   );
 
-  // Si es Super Administrador, mostrar siempre sin restricciones
-  if (hasRole('Super Administrador')) {
-    return linkContent;
-  }
-
-  // Si requiere ser admin
-  if (item.adminOnly) {
-    return (
-      <AdminWrapper hideIfNotAdmin>
-        {linkContent}
-      </AdminWrapper>
-    );
-  }
-
-  // Si requiere permisos específicos
-  if (item.permission) {
-    return (
-      <PermissionWrapper 
-        resource={item.permission.resource} 
-        action={item.permission.action}
-        hideIfNoPermission
-      >
-        {linkContent}
-      </PermissionWrapper>
-    );
-  }
-
-  // Si no requiere permisos especiales, mostrar siempre
+  // En modo demo/Electron, mostrar siempre todos los elementos
   return linkContent;
 };
 
@@ -290,18 +262,7 @@ export function Sidebar() {
       // Si no hay usuario autenticado, no mostrar nada
       if (!user) return false;
       
-      // Si es Super Administrador, mostrar TODAS las opciones
-      if (hasRole('Super Administrador')) return true;
-      
-      // Si es admin only y no es admin, no mostrar  
-      if ((item as any).adminOnly && !hasRole('Administrador') && !hasRole('Super Administrador')) return false;
-      
-      // Si requiere permisos específicos, verificar
-      if ((item as any).permission) {
-        const { resource, action } = (item as any).permission;
-        return hasPermission(`${resource}:${action}`);
-      }
-      
+      // En modo demo/Electron, mostrar todas las opciones para todos los usuarios
       return true;
     })
   })).filter(group => group.items.length > 0);

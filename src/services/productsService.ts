@@ -17,6 +17,63 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { Product } from '../types/inventory';
+import { eventBus, SystemEvents } from './eventBus';
+import { isDemoMode, wrapFirebaseCall } from '../config/demoConfig';
+import { demoProducts } from './electronDemoService';
+
+// Detectar si estamos en Electron
+const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
+
+// Helper para mapear productos de demo a formato Product
+const mapDemoProductToProduct = (p: any) => ({
+  id: p.id,
+  name: p.name,
+  description: p.description || '',
+  shortDescription: p.description?.substring(0, 100) || '',
+  sku: p.barcode || p.id,
+  barcode: p.barcode || '',
+  qrCode: '',
+  categoryId: p.category || 'general',
+  tags: [p.category || 'general'],
+  brand: p.supplier || '',
+  price: p.price,
+  cost: p.cost || 0,
+  wholesalePrice: p.price * 0.8,
+  compareAtPrice: p.price * 1.2,
+  profitMargin: ((p.price - (p.cost || 0)) / p.price) * 100,
+  stock: p.stock || 0,
+  minStock: p.minStock || 0,
+  maxStock: (p.stock || 0) * 10,
+  reorderPoint: p.minStock || 0,
+  reorderQuantity: (p.minStock || 0) * 2,
+  reservedStock: 0,
+  availableStock: p.stock || 0,
+  committedStock: 0,
+  images: [],
+  thumbnail: '',
+  status: p.isActive ? 'active' : 'inactive',
+  isVisible: true,
+  isFeatured: false,
+  trackStock: true,
+  allowBackorder: false,
+  taxable: true,
+  taxRate: 16,
+  weight: 0,
+  weightUnit: 'kg' as const,
+  dimensions: { length: 0, width: 0, height: 0 },
+  dimensionUnit: 'cm' as const,
+  supplierId: p.supplier || '',
+  supplierSku: '',
+  location: '',
+  notes: '',
+  seoTitle: p.name,
+  seoDescription: p.description || '',
+  slug: p.name.toLowerCase().replace(/\s+/g, '-'),
+  metaTags: [],
+  customFields: {},
+  createdAt: new Date(p.createdAt),
+  updatedAt: new Date(p.updatedAt)
+});
 
 export interface ProductFilters {
   category?: string;
@@ -65,6 +122,10 @@ interface FirebaseProductDocument {
   supplierId?: string;
   alternativeSuppliers: string[];
   trackBatches: boolean;
+  hasExpirationDate?: boolean;
+  expirationDate?: Timestamp;
+  manufacturingDate?: Timestamp;
+  daysToExpireAlert?: number;
   images: string[];
   thumbnail?: string;
   metaTitle?: string;
@@ -91,6 +152,41 @@ class ProductsService {
   // Create a new product
   async createProduct(productData: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>): Promise<Product> {
     try {
+      // 🎬 MODO DEMO/ELECTRON: Usar SQLite o datos locales
+      if (isDemoMode()) {
+        console.log('🎬 Modo demo - creando producto en SQLite');
+        
+        if (typeof window !== 'undefined' && window.electronAPI) {
+          // Modo Electron - guardar en SQLite
+          const newProduct: Product = {
+            ...productData,
+            id: `prod-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            createdAt: new Date(),
+            updatedAt: new Date()
+          };
+          
+          await window.electronAPI.db.products.create(newProduct);
+          console.log('✅ Producto creado en SQLite:', newProduct.id);
+          
+          // Emitir evento
+          eventBus.emit(SystemEvents.PRODUCT_ADDED, { product: newProduct });
+          return newProduct;
+        } else {
+          // Modo web demo - simular creación
+          const demoProduct: Product = {
+            ...productData,
+            id: `demo-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            createdAt: new Date(),
+            updatedAt: new Date()
+          };
+          
+          console.log('✅ Producto demo creado:', demoProduct.id);
+          eventBus.emit(SystemEvents.PRODUCT_ADDED, { product: demoProduct });
+          return demoProduct;
+        }
+      }
+
+      // 🌐 MODO FIREBASE: Crear en Firestore
       const productRef = doc(this.collectionRef);
       const timestamp = serverTimestamp() as Timestamp;
 
@@ -128,6 +224,10 @@ class ProductsService {
         supplierId: productData.supplierId,
         alternativeSuppliers: productData.alternativeSuppliers || [],
         trackBatches: productData.trackBatches,
+        hasExpirationDate: productData.hasExpirationDate || false,
+        expirationDate: productData.expirationDate ? Timestamp.fromDate(productData.expirationDate) : undefined,
+        manufacturingDate: productData.manufacturingDate ? Timestamp.fromDate(productData.manufacturingDate) : undefined,
+        daysToExpireAlert: productData.daysToExpireAlert || 7,
         images: productData.images || [],
         thumbnail: productData.thumbnail,
         metaTitle: productData.metaTitle,
@@ -152,14 +252,50 @@ class ProductsService {
         updatedAt: timestamp,
       };
 
+      // Guardar en Firebase
       await setDoc(productRef, docData);
 
-      return {
+      const createdProduct = {
         ...productData,
         id: productRef.id,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
+
+      // 💾 GUARDAR EN SQLITE (ELECTRON)
+      if (isElectron && (window as any).electronAPI) {
+        try {
+          const electronProduct = {
+            id: productRef.id,
+            name: productData.name,
+            description: productData.description || '',
+            sku: productData.sku,
+            barcode: productData.barcode || null,
+            price: productData.price,
+            cost: productData.cost,
+            stock: productData.stock,
+            category: productData.categoryId,
+            image_url: productData.images?.[0] || null,
+            active: productData.status === 'active' ? 1 : 0,
+            // Campos de vencimiento
+            has_expiration_date: productData.hasExpirationDate ? 1 : 0,
+            expiration_date: productData.expirationDate?.toISOString() || null,
+            manufacturing_date: productData.manufacturingDate?.toISOString() || null,
+            days_to_expire_alert: productData.daysToExpireAlert || 7,
+          };
+          
+          await (window as any).electronAPI.db.products.cache([electronProduct]);
+          console.log('✅ Producto guardado en SQLite:', productRef.id);
+        } catch (electronError) {
+          console.error('⚠️ Error guardando en SQLite:', electronError);
+          // No lanzar error, Firebase ya se guardó
+        }
+      }
+
+      // 🔔 Emitir evento de producto creado
+      eventBus.emit(SystemEvents.PRODUCT_ADDED, { product: createdProduct });
+
+      return createdProduct;
     } catch (error) {
       console.error('Error creating product:', error);
       throw new Error('No se pudo crear el producto');
@@ -169,6 +305,124 @@ class ProductsService {
   // Get all products
   async getProducts(filters?: ProductFilters): Promise<Product[]> {
     try {
+      // 🎬 MODO DEMO: Usar productos de demostración
+      if (isDemoMode()) {
+        console.log('🎬 Modo demo - usando productos de demostración');
+        let products = demoProducts.map(mapDemoProductToProduct);
+
+        // Aplicar filtros si existen
+        if (filters) {
+          if (filters.category) {
+            products = products.filter(product => product.categoryId === filters.category);
+          }
+          if (filters.searchTerm) {
+            const term = filters.searchTerm.toLowerCase();
+            products = products.filter(product => 
+              product.name.toLowerCase().includes(term) ||
+              product.description.toLowerCase().includes(term) ||
+              product.barcode.includes(term)
+            );
+          }
+          if (filters.inStock) {
+            products = products.filter(product => product.stock > 0);
+          }
+          if (filters.minPrice !== undefined) {
+            products = products.filter(product => product.price >= filters.minPrice!);
+          }
+          if (filters.maxPrice !== undefined) {
+            products = products.filter(product => product.price <= filters.maxPrice!);
+          }
+        }
+
+        return products;
+      }
+
+      // 💾 LEER DE SQLITE EN ELECTRON (modo offline)
+      if (isElectron && (window as any).electronAPI) {
+        try {
+          const electronProducts = await (window as any).electronAPI.db.products.getAllActive();
+          
+          if (electronProducts && electronProducts.length > 0) {
+            console.log('📦 Productos cargados desde SQLite:', electronProducts.length);
+            
+            // Convertir productos de SQLite a formato Product
+            let products = electronProducts.map((p: any) => ({
+              id: p.id,
+              name: p.name,
+              description: p.description || '',
+              sku: p.sku,
+              barcode: p.barcode || '',
+              categoryId: p.category || '',
+              price: p.price,
+              cost: p.cost || 0,
+              stock: p.stock || 0,
+              minStock: 0,
+              reorderPoint: 0,
+              reorderQuantity: 0,
+              images: p.image_url ? [p.image_url] : [],
+              status: p.active ? 'active' : 'inactive',
+              isVisible: true,
+              isFeatured: false,
+              trackStock: true,
+              allowBackorder: false,
+              taxable: true,
+              isDigital: false,
+              requiresShipping: true,
+              hasVariants: false,
+              trackBatches: false,
+              profitMargin: 0,
+              tags: [],
+              alternativeSuppliers: [],
+              searchKeywords: [],
+              allowReviews: true,
+              viewCount: 0,
+              salesCount: 0,
+              reviewCount: 0,
+              reservedStock: 0,
+              availableStock: p.stock || 0,
+              // Campos de vencimiento
+              hasExpirationDate: Boolean(p.has_expiration_date),
+              expirationDate: p.expiration_date ? new Date(p.expiration_date) : undefined,
+              manufacturingDate: p.manufacturing_date ? new Date(p.manufacturing_date) : undefined,
+              daysToExpireAlert: p.days_to_expire_alert || 7,
+              createdAt: new Date(p.created_at || Date.now()),
+              updatedAt: new Date(p.updated_at || Date.now()),
+            } as Product));
+
+            // Aplicar filtros
+            if (filters?.searchTerm) {
+              const searchTerm = filters.searchTerm.toLowerCase();
+              products = products.filter(product =>
+                product.name.toLowerCase().includes(searchTerm) ||
+                product.sku.toLowerCase().includes(searchTerm) ||
+                product.barcode?.toLowerCase().includes(searchTerm)
+              );
+            }
+
+            if (filters?.category) {
+              products = products.filter(product => product.categoryId === filters.category);
+            }
+
+            if (filters?.inStock) {
+              products = products.filter(product => product.stock > 0);
+            }
+
+            if (filters?.minPrice !== undefined) {
+              products = products.filter(product => product.price >= filters.minPrice!);
+            }
+
+            if (filters?.maxPrice !== undefined) {
+              products = products.filter(product => product.price <= filters.maxPrice!);
+            }
+
+            return products;
+          }
+        } catch (electronError) {
+          console.warn('⚠️ Error leyendo de SQLite, intentando Firebase:', electronError);
+        }
+      }
+
+      // FALLBACK: Leer de Firebase si no hay SQLite o falló
       let productQuery = query(this.collectionRef, orderBy('name'));
 
       if (filters?.category) {
@@ -207,6 +461,13 @@ class ProductsService {
       return products;
     } catch (error) {
       console.error('Error getting products:', error);
+      
+      // En caso de error, si estamos en modo demo, retornar productos de demostración
+      if (isDemoMode()) {
+        console.log('🎬 Error en productos - usando datos de demostración');
+        return demoProducts.map(mapDemoProductToProduct);
+      }
+      
       throw new Error('No se pudieron obtener los productos');
     }
   }
@@ -214,6 +475,12 @@ class ProductsService {
   // Get product by ID
   async getProductById(id: string): Promise<Product | null> {
     try {
+      // 🎬 MODO DEMO: Buscar en productos de demostración
+      if (isDemoMode()) {
+        const demoProduct = demoProducts.find(p => p.id === id);
+        return demoProduct ? mapDemoProductToProduct(demoProduct) : null;
+      }
+
       const productDoc = await getDoc(doc(this.collectionRef, id));
       
       if (!productDoc.exists()) {
@@ -223,7 +490,45 @@ class ProductsService {
       return this.mapFirebaseProductToProduct(productDoc.data() as FirebaseProductDocument);
     } catch (error) {
       console.error('Error getting product by ID:', error);
+      
+      // En modo demo, buscar en productos de demostración como fallback
+      if (isDemoMode()) {
+        const demoProduct = demoProducts.find(p => p.id === id);
+        return demoProduct ? mapDemoProductToProduct(demoProduct) : null;
+      }
+      
       throw new Error('No se pudo obtener el producto');
+    }
+  }
+
+  // Get product by barcode or SKU
+  async findProductByBarcode(barcode: string): Promise<Product | null> {
+    try {
+      // 🎬 MODO DEMO: Buscar en productos de demostración
+      if (isDemoMode()) {
+        const demoProduct = demoProducts.find(p => p.barcode === barcode);
+        return demoProduct ? mapDemoProductToProduct(demoProduct) : null;
+      }
+
+      // Try barcode first
+      let productQuery = query(this.collectionRef, where('barcode', '==', barcode), limit(1));
+      let snapshot = await getDocs(productQuery);
+
+      if (snapshot.empty) {
+        return null;
+      }
+
+      return this.mapFirebaseProductToProduct(snapshot.docs[0].data() as FirebaseProductDocument);
+    } catch (error) {
+      console.error('Error getting product by barcode:', error);
+      
+      // En modo demo, buscar en productos de demostración como fallback
+      if (isDemoMode()) {
+        const demoProduct = demoProducts.find(p => p.barcode === barcode);
+        return demoProduct ? mapDemoProductToProduct(demoProduct) : null;
+      }
+      
+      throw new Error('No se pudo obtener el producto por código de barras');
     }
   }
 
@@ -269,7 +574,12 @@ class ProductsService {
         throw new Error('Producto no encontrado después de actualizar');
       }
 
-      return this.mapFirebaseProductToProduct(updatedDoc.data() as FirebaseProductDocument);
+      const updatedProduct = this.mapFirebaseProductToProduct(updatedDoc.data() as FirebaseProductDocument);
+
+      // 🔔 Emitir evento de producto actualizado
+      eventBus.emit(SystemEvents.PRODUCT_UPDATED, { product: updatedProduct });
+
+      return updatedProduct;
     } catch (error) {
       console.error('Error updating product:', error);
       throw new Error('No se pudo actualizar el producto');
@@ -283,6 +593,13 @@ class ProductsService {
       await updateDoc(productRef, {
         stock: newStock,
         updatedAt: serverTimestamp(),
+      });
+
+      // 🔔 Emitir evento de stock actualizado
+      eventBus.emit(SystemEvents.STOCK_UPDATED, { 
+        productId: id, 
+        newStock,
+        timestamp: new Date() 
       });
     } catch (error) {
       console.error('Error updating stock:', error);
@@ -300,6 +617,16 @@ class ProductsService {
 
       const newStock = Math.max(0, product.stock - quantity);
       await this.updateStock(id, newStock);
+
+      // Verificar si el stock está bajo
+      if (newStock <= product.minStock && newStock > 0) {
+        // 🔔 Emitir alerta de stock bajo
+        eventBus.emit(SystemEvents.STOCK_LOW, { 
+          product, 
+          currentStock: newStock,
+          minStock: product.minStock 
+        });
+      }
     } catch (error) {
       console.error('Error reducing stock:', error);
       throw new Error('No se pudo reducir el stock');
@@ -310,6 +637,9 @@ class ProductsService {
   async deleteProduct(id: string): Promise<void> {
     try {
       await this.updateProduct(id, { status: 'inactive' });
+      
+      // 🔔 Emitir evento de producto eliminado
+      eventBus.emit(SystemEvents.PRODUCT_DELETED, { productId: id });
     } catch (error) {
       console.error('Error deleting product:', error);
       throw new Error('No se pudo eliminar el producto');
@@ -402,24 +732,63 @@ class ProductsService {
 
       const defaultProducts: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>[] = [
         {
-          name: "Café Americano Grande",
-          price: 4.50,
-          categoryId: "bebidas-calientes",
-          stock: 50,
-          sku: "CAF-AME-GRA",
-          description: "Café americano de 16oz con granos premium",
+          name: "Coca-Cola 400ml",
+          price: 3500,
+          categoryId: "Bebidas y Refrescos",
+          stock: 120,
+          sku: "BEB-COC-400",
+          description: "Gaseosa Coca-Cola personal 400ml",
+          minStock: 20,
+          barcode: "7702011057532",
+          status: 'active',
+          // Propiedades requeridas por Product
+          shortDescription: "Coca-Cola 400ml",
+          tags: ["gaseosa", "bebida", "coca-cola"],
+          cost: 2200,
+          profitMargin: 37,
+          reorderPoint: 30,
+          reorderQuantity: 200,
+          reservedStock: 0,
+          availableStock: 120,
+          trackStock: true,
+          allowBackorder: false,
+          taxable: true,
+          isDigital: false,
+          requiresShipping: false,
+          hasVariants: false,
+          alternativeSuppliers: [],
+          trackBatches: false,
+          hasExpirationDate: false,
+          images: [],
+          searchKeywords: ["coca", "cola", "gaseosa", "bebida"],
+          isVisible: true,
+          isFeatured: false,
+          allowReviews: true,
+          viewCount: 0,
+          salesCount: 0,
+          reviewCount: 0,
+          variants: [],
+          batches: []
+        },
+        {
+          name: "Pan Tajado Bimbo",
+          price: 8900,
+          categoryId: "Panadería y Pastelería",
+          stock: 45,
+          sku: "PAN-BIM-TAJ",
+          description: "Pan tajado blanco 450g",
           minStock: 10,
-          barcode: "7501234567890",
+          barcode: "7702001050017",
           status: 'active',
           // Propiedades requeridas por Product
-          shortDescription: "Café americano premium",
-          tags: ["cafe", "bebida", "caliente"],
-          cost: 2.25,
-          profitMargin: 50,
-          reorderPoint: 10,
-          reorderQuantity: 25,
+          shortDescription: "Pan tajado 450g",
+          tags: ["pan", "tajado", "bimbo"],
+          cost: 6500,
+          profitMargin: 27,
+          reorderPoint: 15,
+          reorderQuantity: 60,
           reservedStock: 0,
-          availableStock: 50,
+          availableStock: 45,
           trackStock: true,
           allowBackorder: false,
           taxable: true,
@@ -428,8 +797,11 @@ class ProductsService {
           hasVariants: false,
           alternativeSuppliers: [],
           trackBatches: false,
+          hasExpirationDate: true,
+          expirationDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000), // 5 días desde hoy
+          daysToExpireAlert: 3,
           images: [],
-          searchKeywords: ["cafe", "americano", "bebida"],
+          searchKeywords: ["pan", "tajado", "bimbo", "blanco"],
           isVisible: true,
           isFeatured: false,
           allowReviews: true,
@@ -440,24 +812,24 @@ class ProductsService {
           batches: []
         },
         {
-          name: "Croissant de Mantequilla",
-          price: 3.00,
-          categoryId: "panaderia",
-          stock: 25,
-          sku: "PAN-CRO-MAN",
-          description: "Croissant francés recién horneado",
-          minStock: 5,
-          barcode: "7501234567891",
+          name: "Leche Alquería Entera 1L",
+          price: 5500,
+          categoryId: "Lácteos y Huevos",
+          stock: 80,
+          sku: "LAC-ALQ-ENT",
+          description: "Leche entera pasteurizada Alquería 1 litro",
+          minStock: 15,
+          barcode: "7702001028795",
           status: 'active',
           // Propiedades requeridas por Product
-          shortDescription: "Croissant francés",
-          tags: ["pan", "croissant", "frances"],
-          cost: 1.50,
-          profitMargin: 50,
-          reorderPoint: 5,
-          reorderQuantity: 15,
+          shortDescription: "Leche Alquería 1L",
+          tags: ["leche", "alqueria", "lacteos"],
+          cost: 4200,
+          profitMargin: 24,
+          reorderPoint: 20,
+          reorderQuantity: 100,
           reservedStock: 0,
-          availableStock: 25,
+          availableStock: 80,
           trackStock: true,
           allowBackorder: false,
           taxable: true,
@@ -466,46 +838,11 @@ class ProductsService {
           hasVariants: false,
           alternativeSuppliers: [],
           trackBatches: false,
+          hasExpirationDate: true,
+          expirationDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000), // 10 días desde hoy
+          daysToExpireAlert: 7,
           images: [],
-          searchKeywords: ["croissant", "pan", "mantequilla"],
-          isVisible: true,
-          isFeatured: false,
-          allowReviews: true,
-          viewCount: 0,
-          salesCount: 0,
-          reviewCount: 0,
-          variants: [],
-          batches: []
-        },
-        {
-          name: "Sandwich Club Premium",
-          price: 12.50,
-          categoryId: "comida",
-          stock: 15,
-          sku: "COM-SAN-CLU",
-          description: "Sandwich club con pavo, jamón y queso",
-          minStock: 3,
-          barcode: "7501234567892",
-          status: 'active',
-          // Propiedades requeridas por Product
-          shortDescription: "Sandwich club premium",
-          tags: ["sandwich", "club", "comida"],
-          cost: 6.25,
-          profitMargin: 50,
-          reorderPoint: 3,
-          reorderQuantity: 10,
-          reservedStock: 0,
-          availableStock: 15,
-          trackStock: true,
-          allowBackorder: false,
-          taxable: true,
-          isDigital: false,
-          requiresShipping: false,
-          hasVariants: false,
-          alternativeSuppliers: [],
-          trackBatches: false,
-          images: [],
-          searchKeywords: ["sandwich", "club", "pavo", "jamon"],
+          searchKeywords: ["leche", "alqueria", "entera", "litro"],
           isVisible: true,
           isFeatured: false,
           allowReviews: true,
@@ -571,6 +908,10 @@ class ProductsService {
       alternativeSuppliers: doc.alternativeSuppliers || [],
       trackBatches: doc.trackBatches,
       batches: [], // Se llenarían desde otra consulta si es necesario
+      hasExpirationDate: doc.hasExpirationDate || false,
+      expirationDate: doc.expirationDate?.toDate(),
+      manufacturingDate: doc.manufacturingDate?.toDate(),
+      daysToExpireAlert: doc.daysToExpireAlert || 7,
       images: doc.images || [],
       thumbnail: doc.thumbnail,
       metaTitle: doc.metaTitle,

@@ -10,7 +10,11 @@ import type {
   AuthError,
 } from '../types/auth';
 import { firebaseAuthService } from '../services/firebaseAuthService';
+import { electronAuthService } from '../services/electronAuthService';
 import { firestoreService } from '../services/firestoreService';
+
+// Detectar si estamos en Electron
+const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
 
 interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<AuthResponse>;
@@ -86,40 +90,63 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     const initializeAuth = async () => {
       try {
-        console.log('Inicializando autenticación Firebase...');
+        console.log('Inicializando autenticación...');
         
-        // Set up Firebase auth state listener first
-        unsubscribe = firebaseAuthService.onAuthStateChange(async (user) => {
+        if (isElectron) {
+          // Modo Electron - Usar SQLite
+          console.log('🖥️ Modo Electron detectado - Usando SQLite');
+          
+          const currentUser = await electronAuthService.getCurrentUser();
+          
           if (!mounted) return;
           
-          console.log('Estado de autenticación cambió:', user ? 'Usuario logueado' : 'No usuario');
-          
-          if (user) {
+          if (currentUser) {
+            console.log('✅ Usuario de Electron restaurado:', currentUser.email);
             dispatch({
               type: 'SET_USER',
-              payload: { user, firebaseUser: null, token: null },
+              payload: { user: currentUser, firebaseUser: null, token: `electron_token_${currentUser.id}` },
             });
           } else {
+            console.log('ℹ️ No hay usuario autenticado en Electron');
+            dispatch({ type: 'SET_LOADING', payload: false });
+          }
+        } else {
+          // Modo Web - Usar Firebase
+          console.log('🌐 Modo Web detectado - Usando Firebase');
+          
+          // Set up Firebase auth state listener first
+          unsubscribe = firebaseAuthService.onAuthStateChange(async (user) => {
+            if (!mounted) return;
+            
+            console.log('Estado de autenticación cambió:', user ? 'Usuario logueado' : 'No usuario');
+            
+            if (user) {
+              dispatch({
+                type: 'SET_USER',
+                payload: { user, firebaseUser: null, token: null },
+              });
+            } else {
+              dispatch({
+                type: 'SET_USER',
+                payload: { user: null, firebaseUser: null, token: null },
+              });
+            }
+          });
+
+          // Check if user is already authenticated
+          const currentUser = firebaseAuthService.getCurrentUser();
+          console.log('Usuario actual:', currentUser);
+          
+          if (!mounted) return;
+
+          if (currentUser) {
             dispatch({
               type: 'SET_USER',
-              payload: { user: null, firebaseUser: null, token: null },
+              payload: { user: currentUser, firebaseUser: null, token: null },
             });
+          } else {
+            dispatch({ type: 'SET_LOADING', payload: false });
           }
-        });
-
-        // Check if user is already authenticated
-        const currentUser = firebaseAuthService.getCurrentUser();
-        console.log('Usuario actual:', currentUser);
-        
-        if (!mounted) return;
-
-        if (currentUser) {
-          dispatch({
-            type: 'SET_USER',
-            payload: { user: currentUser, firebaseUser: null, token: null },
-          });
-        } else {
-          dispatch({ type: 'SET_LOADING', payload: false });
         }
 
       } catch (error) {
@@ -145,13 +172,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
       dispatch({ type: 'SET_LOADING', payload: true });
       dispatch({ type: 'CLEAR_ERROR' });
       
-      const response = await firebaseAuthService.login(credentials);
+      // Usar servicio de Electron si estamos en modo offline, sino Firebase
+      const response = isElectron 
+        ? await electronAuthService.login(credentials)
+        : await firebaseAuthService.login(credentials);
       
       dispatch({
         type: 'SET_USER',
         payload: {
           user: response.user,
-          firebaseUser: response.firebaseUser,
+          firebaseUser: response.firebaseUser || null,
           token: response.token,
         },
       });
@@ -169,13 +199,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
       dispatch({ type: 'SET_LOADING', payload: true });
       dispatch({ type: 'CLEAR_ERROR' });
       
-      const response = await firebaseAuthService.register(data);
+      // Usar servicio correcto según el entorno
+      const response = isElectron
+        ? await electronAuthService.register(data)
+        : await firebaseAuthService.register(data);
       
       dispatch({
         type: 'SET_USER',
         payload: {
           user: response.user,
-          firebaseUser: response.firebaseUser,
+          firebaseUser: response.firebaseUser || null,
           token: response.token,
         },
       });
@@ -191,7 +224,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const logout = async (): Promise<void> => {
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
-      await firebaseAuthService.logout();
+      
+      // Usar servicio correcto según el entorno
+      if (isElectron) {
+        await electronAuthService.logout();
+      } else {
+        await firebaseAuthService.logout();
+      }
+      
       dispatch({
         type: 'SET_USER',
         payload: { user: null, firebaseUser: null, token: null },
@@ -233,7 +273,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       dispatch({ type: 'SET_LOADING', payload: true });
       dispatch({ type: 'CLEAR_ERROR' });
-      await firebaseAuthService.changePassword(currentPassword, newPassword);
+      
+      // Usar servicio correcto según el entorno
+      if (isElectron) {
+        await electronAuthService.changePassword(currentPassword, newPassword);
+      } else {
+        await firebaseAuthService.changePassword(currentPassword, newPassword);
+      }
+      
       dispatch({ type: 'SET_LOADING', payload: false });
     } catch (error: any) {
       const authError = error as AuthError;
@@ -278,15 +325,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const hasPermission = (permission: string): boolean => {
-    return firebaseAuthService.hasPermission(permission);
+    return isElectron 
+      ? electronAuthService.hasPermission(permission)
+      : firebaseAuthService.hasPermission(permission);
   };
 
   const hasAnyPermission = (permissions: string[]): boolean => {
-    return firebaseAuthService.hasAnyPermission(permissions);
+    return isElectron
+      ? electronAuthService.hasAnyPermission(permissions)
+      : firebaseAuthService.hasAnyPermission(permissions);
   };
 
   const hasRole = (roleName: string): boolean => {
-    return firebaseAuthService.hasRole(roleName);
+    return isElectron
+      ? electronAuthService.hasRole(roleName)
+      : firebaseAuthService.hasRole(roleName);
   };
 
   const clearError = (): void => {

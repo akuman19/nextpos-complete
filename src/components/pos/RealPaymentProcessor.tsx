@@ -45,10 +45,11 @@ export function RealPaymentProcessor({
   onPaymentComplete,
   onPaymentFailed
 }: RealPaymentProcessorProps) {
-  const [selectedMethod, setSelectedMethod] = useState<'stripe' | 'paypal' | null>(null);
+  const [selectedMethod, setSelectedMethod] = useState<'stripe' | 'paypal' | 'mercadopago' | null>(null);
   const [currentTransaction, setCurrentTransaction] = useState<PaymentTransaction | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [cardElement, setCardElement] = useState<any>(null);
+  const [mercadopagoPreference, setMercadopagoPreference] = useState<string | null>(null);
   const [customerInfo, setCustomerInfo] = useState({
     name: '',
     email: '',
@@ -58,6 +59,7 @@ export function RealPaymentProcessor({
   
   const stripeCardRef = useRef<HTMLDivElement>(null);
   const paypalButtonRef = useRef<HTMLDivElement>(null);
+  const mercadopagoButtonRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   // Inicializar pasarelas disponibles
@@ -66,7 +68,7 @@ export function RealPaymentProcessor({
     setAvailableGateways(gateways);
     
     if (gateways.length > 0 && !selectedMethod) {
-      setSelectedMethod(gateways[0] as 'stripe' | 'paypal');
+      setSelectedMethod(gateways[0] as 'stripe' | 'paypal' | 'mercadopago');
     }
   }, [selectedMethod]);
 
@@ -95,6 +97,56 @@ export function RealPaymentProcessor({
       );
     }
   }, [selectedMethod, amount, currency]);
+
+  // Inicializar MercadoPago
+  useEffect(() => {
+    if (selectedMethod === 'mercadopago' && !mercadopagoPreference) {
+      handleCreateMercadoPagoPreference();
+    }
+  }, [selectedMethod, mercadopagoPreference]);
+
+  const handleCreateMercadoPagoPreference = async () => {
+    setIsProcessing(true);
+    try {
+      const transaction = await realPaymentService.createPayment(
+        orderId,
+        amount,
+        currency,
+        'mercadopago',
+        { 
+          customerId, 
+          description,
+          metadata: {
+            email: customerInfo.email || 'customer@example.com',
+            successUrl: `${window.location.origin}/payment/success`,
+            failureUrl: `${window.location.origin}/payment/failure`,
+            webhookUrl: `${window.location.origin}/webhooks/mercadopago`
+          }
+        }
+      );
+
+      if (transaction.metadata?.initPoint) {
+        setMercadopagoPreference(transaction.transactionId || '');
+        setCurrentTransaction(transaction);
+        
+        // Renderizar botón de MercadoPago
+        if (mercadopagoButtonRef.current) {
+          realPaymentService.createMercadoPagoCheckout(
+            transaction.transactionId!,
+            mercadopagoButtonRef.current.id
+          );
+        }
+      }
+    } catch (error: any) {
+      toast({
+        title: "❌ Error",
+        description: `Error creando preferencia: ${error.message}`,
+        variant: "destructive"
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   const handlePayPalApprove = async (data: any) => {
     setIsProcessing(true);
@@ -314,8 +366,8 @@ export function RealPaymentProcessor({
           <CardTitle>Método de Pago</CardTitle>
         </CardHeader>
         <CardContent>
-          <Tabs value={selectedMethod || ''} onValueChange={(value) => setSelectedMethod(value as 'stripe' | 'paypal')}>
-            <TabsList className="grid w-full grid-cols-2">
+          <Tabs value={selectedMethod || ''} onValueChange={(value) => setSelectedMethod(value as 'stripe' | 'paypal' | 'mercadopago')}>
+            <TabsList className="grid w-full grid-cols-3">
               {availableGateways.includes('stripe') && (
                 <TabsTrigger value="stripe">
                   <CreditCard className="w-4 h-4 mr-2" />
@@ -326,6 +378,12 @@ export function RealPaymentProcessor({
                 <TabsTrigger value="paypal">
                   <img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTcuMDc2IDIxLjMzN0g0LjM5NUwzLjEyMyA5LjE2OUgxMS4zM0MxNy4yIDkuMTY5IDIwLjEzNSAxMS44ODQgMjAuMTM1IDE3LjMxNEMyMC4xMzUgMjIuNzQ0IDE3LjIgMjUuNDU5IDExLjMzIDI1LjQ1OUg4LjY0OUw3LjA3NiAyMS4zMzdaTTE2LjQ2NCAxMy43MzlDMTYuNDY0IDExLjIyNCAxNC43NDkgMTAuNDY2IDEyLjkzNCAxMC40NjZIMTAuNDUzTDkuNjk1IDE3LjMxNEgxMi45MzRDMTQuNzQ5IDE3LjMxNCAxNi40NjQgMTYuNTU2IDE2LjQ2NCAxMy43MzlaIiBmaWxsPSIjMDA3NUZGIi8+Cjwvc3ZnPgo=" alt="PayPal" className="w-4 h-4 mr-2" />
                   PayPal
+                </TabsTrigger>
+              )}
+              {availableGateways.includes('mercadopago') && (
+                <TabsTrigger value="mercadopago">
+                  <Banknote className="w-4 h-4 mr-2" />
+                  MercadoPago
                 </TabsTrigger>
               )}
             </TabsList>
@@ -397,6 +455,55 @@ export function RealPaymentProcessor({
                   ref={paypalButtonRef}
                   className="min-h-[45px]"
                 />
+              </TabsContent>
+            )}
+
+            {/* Botón de MercadoPago */}
+            {selectedMethod === 'mercadopago' && (
+              <TabsContent value="mercadopago" className="space-y-4">
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>
+                    MercadoPago - Acepta tarjetas de crédito, débito y más métodos de pago
+                  </AlertDescription>
+                </Alert>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="mp-customer-email">Email</Label>
+                    <Input
+                      id="mp-customer-email"
+                      type="email"
+                      value={customerInfo.email}
+                      onChange={(e) => setCustomerInfo(prev => ({ ...prev, email: e.target.value }))}
+                      placeholder="email@ejemplo.com"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="mp-customer-phone">Teléfono</Label>
+                    <Input
+                      id="mp-customer-phone"
+                      type="tel"
+                      value={customerInfo.phone}
+                      onChange={(e) => setCustomerInfo(prev => ({ ...prev, phone: e.target.value }))}
+                      placeholder="+57 300 1234567"
+                    />
+                  </div>
+                </div>
+                
+                <div 
+                  id="mercadopago-button-container" 
+                  ref={mercadopagoButtonRef}
+                  className="min-h-[45px]"
+                />
+
+                {isProcessing && (
+                  <div className="flex items-center justify-center py-4">
+                    <Loader2 className="w-6 h-6 animate-spin mr-2" />
+                    <span>Creando preferencia de pago...</span>
+                  </div>
+                )}
               </TabsContent>
             )}
           </Tabs>

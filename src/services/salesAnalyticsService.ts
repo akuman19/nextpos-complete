@@ -1,4 +1,11 @@
 // Servicio completo de análisis de ventas y forecasting
+import { collection, getDocs, doc, setDoc, query, orderBy, limit, where, Timestamp } from 'firebase/firestore';
+import { db } from '../config/firebase';
+import { eventBus, SystemEvents } from './eventBus';
+import { isDemoMode, wrapFirebaseCall } from '../config/demoConfig';
+
+// Detectar si estamos en Electron
+const isElectron = typeof window !== 'undefined' && window.electronAPI;
 
 export interface SaleRecord {
   id: string;
@@ -77,9 +84,11 @@ export interface SeasonalPattern {
 export class SalesAnalyticsService {
   private static instance: SalesAnalyticsService;
   private salesData: SaleRecord[] = [];
+  private isLoadingRealData: boolean = false;
+  private lastSync: Date | null = null;
 
   private constructor() {
-    this.loadSampleData();
+    this.initializeService();
   }
 
   static getInstance(): SalesAnalyticsService {
@@ -89,64 +98,384 @@ export class SalesAnalyticsService {
     return SalesAnalyticsService.instance;
   }
 
-  // Cargar datos de muestra para demostración
-  private loadSampleData(): void {
-    const sampleData: SaleRecord[] = [];
-    const products = [
-      { id: '1', name: 'Laptop Gaming', category: 'Electrónicos', price: 1200, cost: 800 },
-      { id: '2', name: 'Mouse Inalámbrico', category: 'Accesorios', price: 25, cost: 15 },
-      { id: '3', name: 'Teclado Mecánico', category: 'Accesorios', price: 80, cost: 50 },
-      { id: '4', name: 'Monitor 4K', category: 'Electrónicos', price: 400, cost: 280 },
-      { id: '5', name: 'Auriculares', category: 'Audio', price: 60, cost: 35 },
-      { id: '6', name: 'Tablet', category: 'Electrónicos', price: 300, cost: 200 },
-      { id: '7', name: 'Smartphone', category: 'Electrónicos', price: 800, cost: 600 },
-      { id: '8', name: 'Cargador USB-C', category: 'Accesorios', price: 15, cost: 8 },
-    ];
+  // === INICIALIZACIÓN Y CARGA DE DATOS ===
 
-    const employees = [
-      { id: '1', name: 'Juan Pérez' },
-      { id: '2', name: 'María García' },
-      { id: '3', name: 'Carlos López' },
-      { id: '4', name: 'Ana Martínez' },
-    ];
-
-    // Generar 500 registros de ventas para los últimos 12 meses
-    const startDate = new Date();
-    startDate.setMonth(startDate.getMonth() - 12);
-
-    for (let i = 0; i < 500; i++) {
-      const product = products[Math.floor(Math.random() * products.length)];
-      const employee = employees[Math.floor(Math.random() * employees.length)];
-      const quantity = Math.floor(Math.random() * 5) + 1;
-      const saleDate = new Date(startDate.getTime() + Math.random() * (Date.now() - startDate.getTime()));
+  private async initializeService(): Promise<void> {
+    try {
+      // 🔹 ELECTRON: Usar SQLite exclusivamente
+      if (isElectron) {
+        console.log('🖥️ Modo Electron detectado - Usando SQLite');
+        await this.loadDataFromElectronDB();
+      } else {
+        // 🌐 WEB: Usar Firebase
+        console.log('🌐 Modo Web detectado - Usando Firebase');
+        await this.loadRealDataFromFirebase();
+      }
       
-      // Simular patrones estacionales
-      const month = saleDate.getMonth();
-      let seasonalMultiplier = 1;
-      if (month === 11 || month === 0) seasonalMultiplier = 1.5; // Diciembre/Enero
-      if (month === 6 || month === 7) seasonalMultiplier = 0.7; // Julio/Agosto
+      // Escuchar eventos de ventas en tiempo real
+      this.subscribeToSalesEvents();
       
-      const baseQuantity = Math.floor(quantity * seasonalMultiplier);
+      console.log('📊 SalesAnalyticsService inicializado con datos reales');
+    } catch (error) {
+      console.warn('⚠️ No se pudieron cargar datos reales, usando datos de muestra:', error);
+      await this.loadSampleData();
+    }
+  }
 
-      sampleData.push({
-        id: `sale_${i}`,
-        date: saleDate,
-        productId: product.id,
-        productName: product.name,
-        category: product.category,
-        quantity: baseQuantity,
-        unitPrice: product.price,
-        totalPrice: product.price * baseQuantity,
-        cost: product.cost * baseQuantity,
-        profit: (product.price - product.cost) * baseQuantity,
-        employeeId: employee.id,
-        employeeName: employee.name,
-        customerId: `customer_${Math.floor(Math.random() * 100)}`,
-        paymentMethod: ['efectivo', 'tarjeta', 'transferencia'][Math.floor(Math.random() * 3)],
-      });
+  // Cargar datos desde Electron SQLite (sin Firebase)
+  private async loadDataFromElectronDB(): Promise<void> {
+    if (!isElectron || !window.electronAPI) {
+      throw new Error('Electron API no disponible');
     }
 
-    this.salesData = sampleData.sort((a, b) => a.date.getTime() - b.date.getTime());
+    if (this.isLoadingRealData) return;
+    
+    this.isLoadingRealData = true;
+    
+    try {
+      console.log('📊 Cargando ventas desde SQLite...');
+      
+      // Obtener ventas de los últimos 12 meses desde SQLite
+      const twelveMonthsAgo = new Date();
+      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+      
+      const startDate = twelveMonthsAgo.toISOString().split('T')[0];
+      const endDate = new Date().toISOString().split('T')[0];
+      
+      const sales = await window.electronAPI.db.sales.getByDateRange(startDate, endDate);
+      
+      if (!sales || sales.length === 0) {
+        console.log('📭 No hay ventas en SQLite, cargando datos de muestra');
+        await this.loadSampleData();
+        return;
+      }
+      
+      // Convertir ventas de SQLite a SaleRecord
+      const salesRecords: SaleRecord[] = [];
+      
+      sales.forEach((sale: any) => {
+        const items = typeof sale.items === 'string' ? JSON.parse(sale.items) : sale.items;
+        
+        // Convertir cada item de la venta en un SaleRecord
+        if (items && Array.isArray(items)) {
+          items.forEach((item: any) => {
+            salesRecords.push({
+              id: `${sale.id}_${item.id}`,
+              date: new Date(sale.created_at),
+              productId: item.id,
+              productName: item.name,
+              category: item.category || 'Sin categoría',
+              quantity: item.quantity,
+              unitPrice: item.price,
+              totalPrice: item.price * item.quantity,
+              cost: item.cost || (item.price * 0.6),
+              profit: (item.price - (item.cost || item.price * 0.6)) * item.quantity,
+              employeeId: sale.employee_id || 'unknown',
+              employeeName: sale.employee_name || 'Sistema',
+              customerId: sale.customer_id,
+              paymentMethod: sale.payment_method,
+            });
+          });
+        }
+      });
+      
+      this.salesData = salesRecords.sort((a, b) => a.date.getTime() - b.date.getTime());
+      this.lastSync = new Date();
+      
+      // Guardar en caché local
+      this.updateLocalCache();
+      
+      console.log(`✅ Cargadas ${salesRecords.length} ventas desde SQLite`);
+      console.log(`📅 Período: ${startDate} a ${endDate}`);
+      
+    } catch (error) {
+      console.error('❌ Error cargando datos desde SQLite:', error);
+      throw error;
+    } finally {
+      this.isLoadingRealData = false;
+    }
+  }
+
+  // Cargar datos reales desde Firebase (solo para web)
+  private async loadRealDataFromFirebase(): Promise<void> {
+    if (this.isLoadingRealData) return;
+    
+    this.isLoadingRealData = true;
+    
+    try {
+      // Obtener ventas de los últimos 12 meses desde Firebase
+      const salesCollection = collection(db, 'sales');
+      const twelveMonthsAgo = new Date();
+      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+      
+      const salesQuery = query(
+        salesCollection,
+        where('date', '>=', Timestamp.fromDate(twelveMonthsAgo)),
+        orderBy('date', 'desc'),
+        limit(1000)
+      );
+      
+      const salesSnapshot = await getDocs(salesQuery);
+      
+      if (salesSnapshot.empty) {
+        console.log('📭 No hay ventas en Firebase, cargando datos de muestra');
+        await this.loadSampleData();
+        return;
+      }
+      
+      // Convertir ventas de Firebase a SaleRecord
+      const salesRecords: SaleRecord[] = [];
+      
+      salesSnapshot.forEach((docSnap) => {
+        const sale = docSnap.data();
+        
+        // Convertir cada item de la venta en un SaleRecord
+        if (sale.items && Array.isArray(sale.items)) {
+          sale.items.forEach((item: any) => {
+            salesRecords.push({
+              id: `${docSnap.id}_${item.id}`,
+              date: sale.date?.toDate() || new Date(),
+              productId: item.id,
+              productName: item.name,
+              category: item.category || 'Sin categoría',
+              quantity: item.quantity,
+              unitPrice: item.price,
+              totalPrice: item.price * item.quantity,
+              cost: item.cost || (item.price * 0.6), // Estimación si no hay costo
+              profit: (item.price - (item.cost || item.price * 0.6)) * item.quantity,
+              employeeId: sale.employeeId || 'unknown',
+              employeeName: sale.employeeName || 'Sistema',
+              customerId: sale.customerId,
+              paymentMethod: sale.paymentMethod || 'efectivo',
+            });
+          });
+        }
+      });
+      
+      this.salesData = salesRecords.sort((a, b) => a.date.getTime() - b.date.getTime());
+      this.lastSync = new Date();
+      
+      console.log(`✅ Cargadas ${salesRecords.length} ventas reales desde Firebase`);
+      
+      // Guardar en caché local
+      localStorage.setItem('analytics_sales_cache', JSON.stringify({
+        data: this.salesData,
+        timestamp: this.lastSync
+      }));
+      
+    } catch (error) {
+      console.error('❌ Error al cargar datos de Firebase:', error);
+      
+      // Intentar cargar desde caché local
+      const cached = localStorage.getItem('analytics_sales_cache');
+      if (cached) {
+        const { data, timestamp } = JSON.parse(cached);
+        this.salesData = data.map((record: any) => ({
+          ...record,
+          date: new Date(record.date)
+        }));
+        this.lastSync = new Date(timestamp);
+        console.log(`💾 Cargadas ${this.salesData.length} ventas desde caché local`);
+      } else {
+        throw error;
+      }
+    } finally {
+      this.isLoadingRealData = false;
+    }
+  }
+
+  // Suscribirse a eventos de ventas en tiempo real
+  private subscribeToSalesEvents(): void {
+    eventBus.on(SystemEvents.SALE_COMPLETED, this.handleSaleCompleted);
+  }
+
+  // Handler para ventas completadas
+  private handleSaleCompleted = async (data: { sale: any }) => {
+    try {
+      const { sale } = data;
+      
+      if (!sale.items || !Array.isArray(sale.items)) return;
+      
+      // Convertir items de la venta en SaleRecords
+      sale.items.forEach((item: any) => {
+        const saleRecord: SaleRecord = {
+          id: `${sale.id}_${item.id}`,
+          date: new Date(sale.date || Date.now()),
+          productId: item.id,
+          productName: item.name,
+          category: item.category || 'Sin categoría',
+          quantity: item.quantity,
+          unitPrice: item.price,
+          totalPrice: item.price * item.quantity,
+          cost: item.cost || (item.price * 0.6),
+          profit: (item.price - (item.cost || item.price * 0.6)) * item.quantity,
+          employeeId: sale.employeeId || 'unknown',
+          employeeName: sale.employeeName || 'Sistema',
+          customerId: sale.customerId,
+          paymentMethod: sale.paymentMethod || 'efectivo',
+        };
+        
+        this.addSaleRecord(saleRecord);
+      });
+      
+      console.log(`📊 Análisis actualizado con nueva venta: ${sale.id}`);
+      
+      // Emitir evento de actualización de análisis
+      eventBus.emit('analytics:updated', { 
+        salesCount: this.salesData.length,
+        lastUpdate: new Date()
+      });
+      
+    } catch (error) {
+      console.error('Error al procesar venta para análisis:', error);
+    }
+  }
+
+  // Método para recargar datos manualmente
+  async refreshData(): Promise<void> {
+    if (isElectron) {
+      await this.loadDataFromElectronDB();
+    } else {
+      await this.loadRealDataFromFirebase();
+    }
+  }
+
+  // Obtener estado de sincronización
+  getSyncStatus(): { lastSync: Date | null; salesCount: number; isLoading: boolean } {
+    return {
+      lastSync: this.lastSync,
+      salesCount: this.salesData.length,
+      isLoading: this.isLoadingRealData
+    };
+  }
+
+  // Cargar datos de muestra usando productos y empleados REALES del sistema (FALLBACK)
+  private async loadSampleData(): Promise<void> {
+    try {
+      console.log('📊 Generando datos de muestra con productos y empleados reales...');
+      
+      let realProducts: any[] = [];
+      let activeEmployees: any[] = [];
+      
+      // 🎬 MODO DEMO: Usar datos de demostración
+      if (isDemoMode()) {
+        console.log('🎬 Modo demo - usando datos de demostración');
+        const { demoProducts, demoUsers } = await import('./electronDemoService');
+        realProducts = demoProducts;
+        activeEmployees = demoUsers;
+        console.log(`✅ Demo: ${realProducts.length} productos, ${activeEmployees.length} empleados`);
+      }
+      // 🔹 ELECTRON: Obtener desde SQLite
+      else if (isElectron && window.electronAPI) {
+        console.log('🖥️ Obteniendo datos desde SQLite (Electron)...');
+        
+        // Obtener productos desde SQLite
+        realProducts = await window.electronAPI.db.products.getAllActive();
+        
+        // Obtener usuarios desde SQLite
+        const allUsers = await window.electronAPI.db.users.getActive();
+        activeEmployees = allUsers; // Ya están filtrados por active en SQLite
+        
+        console.log(`✅ SQLite: ${realProducts.length} productos, ${activeEmployees.length} empleados`);
+      } 
+      // 🌐 WEB: Obtener desde Firebase
+      else {
+        console.log('🌐 Obteniendo datos desde Firebase (Web)...');
+        
+        // Usar wrapper para evitar errores
+        const products = await wrapFirebaseCall(async () => {
+          const { productsService } = await import('./productsService');
+          return await productsService.getProducts();
+        }, []);
+        
+        const users = await wrapFirebaseCall(async () => {
+          const { authService } = await import('./authService');
+          return await authService.getUsers();
+        }, []);
+        
+        realProducts = products || [];
+        activeEmployees = (users || []).filter((user: any) => user.isActive);
+        
+        console.log(`✅ Firebase: ${realProducts.length} productos, ${activeEmployees.length} empleados`);
+      }
+      
+      // Validar que tenemos datos
+      if (realProducts.length === 0) {
+        console.warn('⚠️ No hay productos en el inventario. Agregue productos primero.');
+        this.salesData = [];
+        return;
+      }
+      
+      if (activeEmployees.length === 0) {
+        console.warn('⚠️ No hay empleados activos en el sistema.');
+        this.salesData = [];
+        return;
+      }
+      
+      const sampleData: SaleRecord[] = [];
+      
+      // Generar 500 registros de ventas para los últimos 12 meses
+      const startDate = new Date();
+      startDate.setMonth(startDate.getMonth() - 12);
+
+      for (let i = 0; i < 500; i++) {
+        // Seleccionar producto aleatorio REAL
+        const product = realProducts[Math.floor(Math.random() * realProducts.length)];
+        
+        // Seleccionar empleado aleatorio REAL
+        const employee = activeEmployees[Math.floor(Math.random() * activeEmployees.length)];
+        
+        const quantity = Math.floor(Math.random() * 5) + 1;
+        const saleDate = new Date(startDate.getTime() + Math.random() * (Date.now() - startDate.getTime()));
+        
+        // Simular patrones estacionales
+        const month = saleDate.getMonth();
+        let seasonalMultiplier = 1;
+        if (month === 11 || month === 0) seasonalMultiplier = 1.5; // Diciembre/Enero
+        if (month === 6 || month === 7) seasonalMultiplier = 0.7; // Julio/Agosto
+        
+        const baseQuantity = Math.floor(quantity * seasonalMultiplier);
+        
+        // Calcular costos y precios reales
+        const unitPrice = product.price;
+        const unitCost = product.cost;
+        const totalPrice = unitPrice * baseQuantity;
+        const totalCost = unitCost * baseQuantity;
+        const profit = totalPrice - totalCost;
+        
+        // Manejar diferencias entre SQLite y Firebase en estructura de empleado
+        const employeeName = isElectron 
+          ? employee.name // SQLite ya tiene nombre completo
+          : `${employee.firstName} ${employee.lastName}`; // Firebase tiene firstName/lastName
+
+        sampleData.push({
+          id: `sale_${i}`,
+          date: saleDate,
+          productId: product.id,
+          productName: product.name,
+          category: product.category || product.categoryId, // SQLite usa category, Firebase categoryId
+          quantity: baseQuantity,
+          unitPrice: unitPrice,
+          totalPrice: totalPrice,
+          cost: totalCost,
+          profit: profit,
+          employeeId: employee.id || employee.uid,
+          employeeName: employeeName,
+          customerId: `customer_${Math.floor(Math.random() * 100)}`,
+          paymentMethod: ['efectivo', 'tarjeta', 'transferencia'][Math.floor(Math.random() * 3)],
+        });
+      }
+
+      this.salesData = sampleData.sort((a, b) => a.date.getTime() - b.date.getTime());
+      
+      console.log(`✅ Generados ${sampleData.length} registros de muestra con:
+        - ${realProducts.length} productos reales
+        - ${activeEmployees.length} empleados reales`);
+      
+    } catch (error) {
+      console.error('❌ Error al cargar datos de muestra con datos reales:', error);
+      this.salesData = [];
+    }
   }
 
   // === FORECASTING DE VENTAS ===
@@ -556,6 +885,102 @@ export class SalesAnalyticsService {
   addSaleRecord(sale: SaleRecord): void {
     this.salesData.push(sale);
     this.salesData.sort((a, b) => a.date.getTime() - b.date.getTime());
+    
+    // Mantener solo últimos 12 meses para rendimiento
+    const twelveMonthsAgo = new Date();
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+    this.salesData = this.salesData.filter(s => s.date >= twelveMonthsAgo);
+    
+    // Actualizar caché local
+    this.updateLocalCache();
+  }
+
+  // Actualizar caché local
+  private updateLocalCache(): void {
+    try {
+      localStorage.setItem('analytics_sales_cache', JSON.stringify({
+        data: this.salesData,
+        timestamp: new Date()
+      }));
+    } catch (error) {
+      console.error('Error al actualizar caché:', error);
+    }
+  }
+
+  // Guardar forecast (Electron: SQLite settings, Web: Firebase)
+  async saveForecastToFirebase(forecastData: ForecastData[], method: string): Promise<void> {
+    try {
+      // 🔹 ELECTRON: Guardar en SQLite settings
+      if (isElectron && window.electronAPI) {
+        await window.electronAPI.db.settings.set('analytics_forecast', {
+          data: forecastData.map(f => ({
+            date: f.date.toISOString(),
+            predicted: f.predicted,
+            confidence: f.confidence,
+            method: f.method
+          })),
+          method,
+          generatedAt: new Date().toISOString(),
+          generatedBy: 'SalesAnalyticsService'
+        });
+        
+        console.log('✅ Forecast guardado en SQLite');
+        return;
+      }
+      
+      // 🌐 WEB: Guardar en Firebase
+      const forecastDoc = doc(db, 'analytics', 'forecast');
+      await setDoc(forecastDoc, {
+        data: forecastData.map(f => ({
+          date: Timestamp.fromDate(f.date),
+          predicted: f.predicted,
+          confidence: f.confidence,
+          method: f.method
+        })),
+        method,
+        generatedAt: Timestamp.now(),
+        generatedBy: 'SalesAnalyticsService'
+      });
+      
+      console.log('✅ Forecast guardado en Firebase');
+    } catch (error) {
+      console.error('❌ Error al guardar forecast:', error);
+    }
+  }
+
+  // Guardar análisis ABC (Electron: SQLite settings, Web: Firebase)
+  async saveABCAnalysisToFirebase(analysis: ProductABC[]): Promise<void> {
+    try {
+      // 🔹 ELECTRON: Guardar en SQLite settings
+      if (isElectron && window.electronAPI) {
+        await window.electronAPI.db.settings.set('analytics_abc', {
+          products: analysis,
+          generatedAt: new Date().toISOString(),
+          totalProducts: analysis.length,
+          categoryA: analysis.filter(p => p.category === 'A').length,
+          categoryB: analysis.filter(p => p.category === 'B').length,
+          categoryC: analysis.filter(p => p.category === 'C').length,
+        });
+        
+        console.log('✅ Análisis ABC guardado en SQLite');
+        return;
+      }
+      
+      // 🌐 WEB: Guardar en Firebase
+      const abcDoc = doc(db, 'analytics', 'abc-analysis');
+      await setDoc(abcDoc, {
+        products: analysis,
+        generatedAt: Timestamp.now(),
+        totalProducts: analysis.length,
+        categoryA: analysis.filter(p => p.category === 'A').length,
+        categoryB: analysis.filter(p => p.category === 'B').length,
+        categoryC: analysis.filter(p => p.category === 'C').length,
+      });
+      
+      console.log('✅ Análisis ABC guardado en Firebase');
+    } catch (error) {
+      console.error('❌ Error al guardar análisis ABC:', error);
+    }
   }
 
   // Análisis de tendencias

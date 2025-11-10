@@ -1,14 +1,38 @@
 {
-  "name": "nextpos",
-  "private": true,
+  "name": "quantum-pos",
+  "productName": "NextPOS",
+  "description": "Sistema de punto de venta completo con gestión de inventario",
+  "author": "Mauricio Vargas",
+  "copyright": "© 2025 NextPOS. Todos los derechos reservados.",
   "version": "1.0.0",
+  "private": true,
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "build:electron-web": "vite build --mode electron-web",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest --coverage",
+    "webhook:server": "node --loader ts-node/esm src/server/webhookServer.ts",
+    "dev:full": "concurrently \"npm run dev\" \"npm run webhook:server\"",
+    "electron": "cross-env NODE_ENV=development electron .",
+    "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:5173 && npm run electron\"",
+    "electron:rebuild": "electron-rebuild",
+    "prebuild:clean": "node scripts/prebuild.cjs",
+    "prebuild:electron-web": "node scripts/prebuild-electron-web.cjs",
+    "build:production": "npm run prebuild:clean && cross-env NODE_ENV=production vite build",
+    "build:web-electron": "npm run prebuild:electron-web && powershell -c \"$env:NODE_ENV='electron-web'; npx vite build --mode electron-web\"",
+    "deploy:electron-web": "npm run build:web-electron && firebase deploy --only hosting:electron",
+    "electron:build": "npm run build:production && electron-builder",
+    "electron:build:win": "npm run build:production && electron-builder --win",
+    "electron:build:mac": "npm run build:production && electron-builder --mac",
+    "electron:build:linux": "npm run build:production && electron-builder --linux",
+    "postinstall": "electron-rebuild"
   },
   "dependencies": {
     "@dataconnect/generated": "file:src/dataconnect-generated",
@@ -43,19 +67,28 @@
     "@radix-ui/react-tooltip": "^1.2.7",
     "@stripe/stripe-js": "^7.9.0",
     "@tanstack/react-query": "^5.83.0",
+    "@types/express": "^5.0.3",
+    "@types/localforage": "^0.0.33",
+    "better-sqlite3": "^12.4.1",
+    "body-parser": "^2.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "crypto": "^1.0.1",
     "date-fns": "^3.6.0",
     "embla-carousel-react": "^8.6.0",
     "escpos": "^3.0.0-alpha.6",
     "escpos-network": "^3.0.0-alpha.5",
     "escpos-usb": "^3.0.0-alpha.4",
+    "express": "^5.1.0",
     "firebase": "^12.3.0",
+    "idb": "^8.0.3",
     "input-otp": "^1.4.2",
     "jspdf": "^3.0.3",
     "jspdf-autotable": "^5.0.2",
+    "localforage": "^1.10.0",
     "lucide-react": "^0.462.0",
+    "mercadopago": "^2.9.0",
     "next-themes": "^0.3.0",
     "quagga": "^0.12.1",
     "react": "^18.3.1",
@@ -76,20 +109,111 @@
   "devDependencies": {
     "@eslint/js": "^9.32.0",
     "@tailwindcss/typography": "^0.5.16",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.16.5",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react-swc": "^3.11.0",
+    "@vitest/ui": "^4.0.3",
     "autoprefixer": "^10.4.21",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "electron": "^38.4.0",
+    "electron-builder": "^26.0.12",
+    "electron-rebuild": "^3.2.9",
     "eslint": "^9.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
+    "happy-dom": "^20.0.8",
+    "jsdom": "^27.0.1",
     "lovable-tagger": "^1.1.9",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",
-    "vite": "^5.4.19"
+    "vite": "^5.4.19",
+    "vitest": "^4.0.3",
+    "wait-on": "^9.0.1"
+  },
+  "build": {
+    "appId": "com.nextpos.app",
+    "productName": "NextPOS",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "LICENSE"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "forceCodeSigning": false,
+      "verifyUpdateCodeSignature": false,
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NextPOS",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "displayLanguageSelector": false,
+      "multiLanguageInstaller": false,
+      "perMachine": false,
+      "packElevateHelper": true,
+      "warningsAsErrors": false,
+      "artifactName": "${productName} Professional Setup ${version}.${ext}",
+      "menuCategory": "NextPOS",
+      "guid": "a89c2d5f-7a3b-4e8c-9f1d-2b4a5c6d7e8f"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.business",
+      "icon": "build/icon.icns",
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "icon": "build/icon.png"
+    }
   }
 }

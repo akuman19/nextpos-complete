@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 
 // Importar módulos específicos
-import CurrencyModule from './CurrencyModule';
+import CountryConfigModule from './CountryConfigModule';
 import { PrintingManagementModule } from './PrintingManagementModule';
 import { PaymentGatewayConfiguration } from './PaymentGatewayConfiguration';
 import SimpleInvoiceDesigner from './SimpleInvoiceDesigner';
@@ -39,6 +39,7 @@ import AdvancedPrinterModule from './AdvancedPrinterModule';
 import NotificationManagementModule from './NotificationManagementModule';
 import BackupManagementModule from './BackupManagementModule';
 import { AdvancedUserManagementModule } from './AdvancedUserManagementModule';
+import SalesGoalsConfiguration from './SalesGoalsConfiguration';
 
 // Importar authService para gestión real de usuarios
 import { authService } from '../../services/authService';
@@ -48,6 +49,9 @@ import { User } from '../../types/auth';
 import { translationService } from '../../services/translationService';
 import { Translation, Language, TranslationCategory, TranslationStats } from '../../types/translations';
 import { useTranslation } from '../../hooks/useTranslation';
+
+// Importar EventBus
+import { eventBus, SystemEvents } from '../../services/eventBus';
 
 interface CompanySettings {
   name: string;
@@ -84,7 +88,11 @@ interface PrinterSettings {
 }
 
 export default function ConfigurationModule() {
-  const [activeTab, setActiveTab] = useState('company');
+  // Leer tab desde URL parameters
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialTab = urlParams.get('tab') || 'company';
+  
+  const [activeTab, setActiveTab] = useState(initialTab);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { t } = useTranslation();
@@ -494,6 +502,15 @@ export default function ConfigurationModule() {
       localStorage.setItem('userSettings', JSON.stringify(userSettings));
       localStorage.setItem('systemSettings', JSON.stringify(systemSettings));
       
+      // 🔔 Emitir eventos de configuración actualizada
+      eventBus.emit(SystemEvents.CONFIG_UPDATED, { 
+        type: 'company', 
+        settings: companySettings 
+      });
+      eventBus.emit(SystemEvents.TAX_SETTINGS_UPDATED, { 
+        settings: taxSettings 
+      });
+      
       showNotification('success', '✅ Configuración guardada exitosamente', 'Todos los cambios han sido guardados en el sistema');
       console.log('Configuración guardada en localStorage');
     } catch (error) {
@@ -731,7 +748,7 @@ export default function ConfigurationModule() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid w-full grid-cols-11">
+        <TabsList className="grid w-full grid-cols-12">
           <TabsTrigger value="company" className="flex items-center gap-2">
             <Building2 className="h-4 w-4" />
             Empresa
@@ -740,9 +757,13 @@ export default function ConfigurationModule() {
             <Receipt className="h-4 w-4" />
             Impuestos
           </TabsTrigger>
-          <TabsTrigger value="currencies" className="flex items-center gap-2">
+          <TabsTrigger value="goals" className="flex items-center gap-2">
             <DollarSign className="h-4 w-4" />
-            Monedas
+            Metas
+          </TabsTrigger>
+          <TabsTrigger value="country" className="flex items-center gap-2">
+            <Globe className="h-4 w-4" />
+            País
           </TabsTrigger>
           <TabsTrigger value="languages" className="flex items-center gap-2">
             <Languages className="h-4 w-4" />
@@ -766,7 +787,7 @@ export default function ConfigurationModule() {
           </TabsTrigger>
           <TabsTrigger value="users" className="flex items-center gap-2">
             <Users className="h-4 w-4" />
-            Usuarios
+            Gestión de Usuarios
           </TabsTrigger>
           <TabsTrigger value="auth" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
@@ -960,8 +981,16 @@ export default function ConfigurationModule() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="currencies" className="space-y-4">
-          <CurrencyModule />
+        <TabsContent value="goals" className="space-y-4">
+          <SalesGoalsConfiguration 
+            onSave={(goals) => {
+              showNotification('success', '✅ Metas guardadas', 'Las metas de ventas se han actualizado correctamente');
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="country" className="space-y-4">
+          <CountryConfigModule />
         </TabsContent>
 
         <TabsContent value="languages" className="space-y-4">

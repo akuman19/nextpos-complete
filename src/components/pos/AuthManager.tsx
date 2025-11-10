@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import LoginForm from './LoginForm';
 import RegisterForm from './RegisterForm';
 import ForgotPasswordForm from './ForgotPasswordForm';
+import { SecurityPasswordRecoveryForm } from './SecurityPasswordRecoveryForm';
 
-type AuthMode = 'login' | 'register' | 'forgot-password';
+type AuthMode = 'login' | 'register' | 'forgot-password' | 'security-recovery';
 
 interface AuthManagerProps {
   onSuccess?: () => void;
@@ -32,6 +33,10 @@ const AuthManager: React.FC<AuthManagerProps> = ({
     setCurrentMode('forgot-password');
   };
 
+  const switchToSecurityRecovery = () => {
+    setCurrentMode('security-recovery');
+  };
+
   switch (currentMode) {
     case 'register':
       return (
@@ -49,12 +54,21 @@ const AuthManager: React.FC<AuthManagerProps> = ({
         />
       );
     
+    case 'security-recovery':
+      return (
+        <SecurityPasswordRecoveryForm
+          onSuccess={handleSuccess}
+          onBackToLogin={switchToLogin}
+        />
+      );
+    
     case 'login':
     default:
       return (
         <LoginForm
           onSuccess={handleSuccess}
           onForgotPassword={switchToForgotPassword}
+          onSecurityRecovery={switchToSecurityRecovery}
           onRegister={switchToRegister}
         />
       );

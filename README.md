@@ -199,3 +199,18 @@ src/
 ---
 
 **NextPOS** - El sistema de punto de venta más completo para tu negocio 🚀
+
+## 📄 Licencia y Derechos
+
+**NextPOS** © 2025 Mauricio Vargas. Todos los derechos reservados.
+
+**Desarrollado por:** Mauricio Vargas  
+**Año:** 2025  
+**Sistema:** NextPOS - Sistema de Punto de Venta Completo
+
+Este software está protegido por derechos de autor. Para información sobre licencias comerciales, contactar al desarrollador.
+
+### 👨‍💻 Créditos
+- **Desarrollador Principal:** Mauricio Vargas
+- **Tecnologías:** React, TypeScript, Firebase, Electron
+- **Año de Desarrollo:** 2025

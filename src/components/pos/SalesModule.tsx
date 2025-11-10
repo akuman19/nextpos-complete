@@ -13,14 +13,26 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
+import { useCountryConfig } from "@/hooks/useCountryConfig";
+import { useTickets } from "@/hooks/useTickets";
+import { useTouchMode } from "@/hooks/useTouchMode";
+import { CartItem as TicketCartItem } from "@/types/ticket";
 import { MultiPaymentProcessor } from "./MultiPaymentProcessor";
+import { TicketTabs } from "./TicketTabs";
+import { TouchKeypad } from "./TouchKeypad";
+import { TouchProductGrid } from "./TouchProductGrid";
 import { thermalPrinterService, SaleData } from "@/services/thermalPrinter";
-import BarcodeScannerModule from "./BarcodeScannerModule";
-import { barcodeScannerService, ScanResult } from "@/services/barcodeScannerService";
+import { cashDrawerService } from "@/services/cashDrawerService";
+import BarcodeModule from "./BarcodeModule";
+import { barcodeProcessingService, ScanResult } from "@/services/barcodeProcessingService";
 import { productsService } from "@/services/productsService";
 import { customersService, type Customer } from "@/services/customersService";
 import { salesService, type Sale } from "@/services/salesService";
 import { type Product } from "@/types/inventory";
+import { CATEGORIES_WITH_ALL } from "@/config/categories";
+import { eventBus, SystemEvents } from "@/services/eventBus";
+import PromotionSelector from "./PromotionSelector";
+import { cn } from "@/lib/utils";
 import {
   Search,
   Scan,
@@ -51,19 +63,23 @@ import {
   Send,
   RefreshCw,
   Camera,
-  QrCode
+  QrCode,
+  Monitor,
+  Zap,
+  Tag,
+  X
 } from "lucide-react";
 
-interface CartItem {
+// Usando CartItem del sistema de tickets
+
+interface AppliedPromotion {
   id: string;
   name: string;
-  price: number;
-  quantity: number;
-  categoryId: string;
-  sku: string;
-  discount: number;
-  taxable: boolean;
-  notes?: string;
+  description: string;
+  type: 'percentage' | 'fixed_amount' | 'buy_x_get_y' | 'combo' | 'time_based' | 'customer_based';
+  discountAmount: number;
+  affectedItems: string[];
+  priority: number;
 }
 
 interface PaymentMethod {
@@ -77,21 +93,21 @@ interface PaymentMethod {
 const mockProducts: Product[] = [
   { 
     id: "1", 
-    name: "Café Americano Grande", 
-    description: "Café americano de 16oz con granos premium",
-    sku: "CAF-AME-GRA", 
-    barcode: "7501234567890",
-    categoryId: "bebidas-calientes",
-    tags: ["café", "caliente", "americano"],
-    price: 4.50, 
-    cost: 2.50,
-    profitMargin: 0.44,
-    stock: 50, 
-    minStock: 10,
-    reorderPoint: 15,
-    reorderQuantity: 100,
+    name: "Coca-Cola 400ml", 
+    description: "Gaseosa Coca-Cola personal 400ml",
+    sku: "BEB-COC-400", 
+    barcode: "7702011057532",
+    categoryId: "Bebidas",
+    tags: ["gaseosa", "bebida", "coca-cola"],
+    price: 3500, 
+    cost: 2200,
+    profitMargin: 0.37,
+    stock: 120, 
+    minStock: 20,
+    reorderPoint: 30,
+    reorderQuantity: 200,
     reservedStock: 0,
-    availableStock: 50,
+    availableStock: 120,
     trackStock: true,
     allowBackorder: false,
     taxable: true,
@@ -102,8 +118,9 @@ const mockProducts: Product[] = [
     alternativeSuppliers: [],
     trackBatches: false,
     batches: [],
+    hasExpirationDate: false,
     images: [],
-    searchKeywords: ["café", "americano", "bebida"],
+    searchKeywords: ["gaseosa", "coca", "bebida", "refresco"],
     status: "active" as const,
     isVisible: true,
     isFeatured: false,
@@ -116,21 +133,21 @@ const mockProducts: Product[] = [
   },
   { 
     id: "2", 
-    name: "Croissant de Mantequilla", 
-    description: "Croissant francés recién horneado",
-    sku: "PAN-CRO-MAN", 
-    barcode: "7501234567891",
-    categoryId: "panaderia",
-    tags: ["pan", "croissant", "mantequilla"],
-    price: 3.00, 
-    cost: 1.50,
-    profitMargin: 0.50,
-    stock: 25, 
-    minStock: 5,
-    reorderPoint: 10,
-    reorderQuantity: 50,
+    name: "Pan Tajado Bimbo", 
+    description: "Pan tajado blanco 450g",
+    sku: "PAN-BIM-TAJ", 
+    barcode: "7702001050017",
+    categoryId: "Panadería",
+    tags: ["pan", "tajado", "bimbo"],
+    price: 8900, 
+    cost: 6500,
+    profitMargin: 0.27,
+    stock: 45, 
+    minStock: 10,
+    reorderPoint: 15,
+    reorderQuantity: 60,
     reservedStock: 0,
-    availableStock: 25,
+    availableStock: 45,
     trackStock: true,
     allowBackorder: false,
     taxable: true,
@@ -141,8 +158,9 @@ const mockProducts: Product[] = [
     alternativeSuppliers: [],
     trackBatches: false,
     batches: [],
+    hasExpirationDate: false,
     images: [],
-    searchKeywords: ["pan", "croissant", "panadería"],
+    searchKeywords: ["pan", "tajado", "bimbo", "blanco"],
     status: "active" as const,
     isVisible: true,
     isFeatured: false,
@@ -193,7 +211,7 @@ const mockCustomers: Customer[] = [
   }
 ];
 
-const categories = ["Todos", "Bebidas Calientes", "Bebidas Frías", "Comida", "Panadería"];
+const categories = CATEGORIES_WITH_ALL;
 
 const paymentMethods: PaymentMethod[] = [
   { 
@@ -227,13 +245,16 @@ const paymentMethods: PaymentMethod[] = [
 ];
 
 export function SalesModule() {
-  const [cart, setCart] = useState<CartItem[]>([]);
+  // Sistema de tickets
+  const ticketSystem = useTickets();
+  const activeTicket = ticketSystem.getActiveTicket();
+  
+  // Modo táctil
+  const touchMode = useTouchMode();
+  
+  // Estados locales
   const [selectedCategory, setSelectedCategory] = useState("Todos");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [globalDiscount, setGlobalDiscount] = useState(0);
-  const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>('percentage');
-  const [notes, setNotes] = useState("");
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>("");
   const [receivedAmount, setReceivedAmount] = useState<number>(0);
@@ -241,15 +262,30 @@ export function SalesModule() {
   const [autoPrint, setAutoPrint] = useState(true);
   const [isPrinting, setIsPrinting] = useState(false);
   const [showCustomerDialog, setShowCustomerDialog] = useState(false);
-  const [quickSale, setQuickSale] = useState(false);
   const [customerForm, setCustomerForm] = useState<Partial<Customer>>({});
+  const [showKeypad, setShowKeypad] = useState(false);
+  const [keypadValue, setKeypadValue] = useState("");
+  const [keypadMode, setKeypadMode] = useState<'quantity' | 'payment'>('quantity');
   
   // Firebase data state
   const [products, setProducts] = useState<Product[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   
+  // Promociones
+  const [showPromotionSelector, setShowPromotionSelector] = useState(false);
+  const [appliedPromotions, setAppliedPromotions] = useState<AppliedPromotion[]>([]);
+  
   const { toast } = useToast();
+  const { formatPrice, calculateTax, getTaxRate, preset } = useCountryConfig();
+
+  // Datos del ticket activo (acceso rápido)
+  const cart = activeTicket?.cart || [];
+  const selectedCustomer = activeTicket?.customer || null;
+  const globalDiscount = activeTicket?.globalDiscount || 0;
+  const discountType = activeTicket?.discountType || 'percentage';
+  const notes = activeTicket?.notes || '';
+  const quickSale = activeTicket?.quickSale || false;
 
   // Load data from Firebase on component mount
   useEffect(() => {
@@ -272,6 +308,52 @@ export function SalesModule() {
     };
   }, []);
 
+  // Atajos de teclado para tickets
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+T: Nuevo ticket
+      if (e.ctrlKey && e.key === 't') {
+        e.preventDefault();
+        if (ticketSystem.tickets.length < 9) {
+          ticketSystem.createTicket(false);
+          toast({
+            title: "Nuevo ticket",
+            description: `Ticket #${ticketSystem.nextTicketNumber} creado`
+          });
+        }
+      }
+
+      // Ctrl+1-9: Cambiar entre tickets
+      if (e.ctrlKey && /^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        const ticketIndex = parseInt(e.key) - 1;
+        if (ticketIndex < ticketSystem.tickets.length) {
+          const targetTicket = ticketSystem.tickets[ticketIndex];
+          ticketSystem.switchTicket(targetTicket.id);
+          toast({
+            title: "Ticket cambiado",
+            description: `Ahora en Ticket #${targetTicket.number}`
+          });
+        }
+      }
+
+      // Ctrl+W: Cerrar ticket actual (si hay más de uno)
+      if (e.ctrlKey && e.key === 'w') {
+        e.preventDefault();
+        if (ticketSystem.tickets.length > 1 && activeTicket) {
+          ticketSystem.deleteTicket(activeTicket.id);
+          toast({
+            title: "Ticket cerrado",
+            description: `Ticket #${activeTicket.number} eliminado`
+          });
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [ticketSystem, activeTicket, toast]);
+
   const loadData = async () => {
     try {
       setLoading(true);
@@ -293,6 +375,8 @@ export function SalesModule() {
   };
 
   const addToCart = (product: Product) => {
+    if (!activeTicket) return;
+
     if (product.stock <= 0) {
       toast({
         title: "Sin stock",
@@ -314,23 +398,27 @@ export function SalesModule() {
         return;
       }
       
-      setCart(cart.map(item =>
-        item.id === product.id
-          ? { ...item, quantity: item.quantity + 1 }
-          : item
-      ));
+      ticketSystem.updateTicket(activeTicket.id, {
+        cart: cart.map(item =>
+          item.id === product.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        )
+      });
     } else {
-      setCart([...cart, {
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        quantity: 1,
-        categoryId: product.categoryId,
-        sku: product.sku,
-        discount: 0,
-        taxable: product.taxable,
-        notes: ""
-      }]);
+      ticketSystem.updateTicket(activeTicket.id, {
+        cart: [...cart, {
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          quantity: 1,
+          category: product.categoryId,
+          sku: product.sku,
+          discount: 0,
+          taxable: product.taxable,
+          stock: product.stock
+        }]
+      });
     }
 
     toast({
@@ -340,8 +428,12 @@ export function SalesModule() {
   };
 
   const updateQuantity = (id: string, newQuantity: number) => {
+    if (!activeTicket) return;
+
     if (newQuantity === 0) {
-      setCart(cart.filter(item => item.id !== id));
+      ticketSystem.updateTicket(activeTicket.id, {
+        cart: cart.filter(item => item.id !== id)
+      });
       return;
     }
 
@@ -355,19 +447,30 @@ export function SalesModule() {
       return;
     }
 
-    setCart(cart.map(item =>
-      item.id === id ? { ...item, quantity: newQuantity } : item
-    ));
+    ticketSystem.updateTicket(activeTicket.id, {
+      cart: cart.map(item =>
+        item.id === id ? { ...item, quantity: newQuantity } : item
+      )
+    });
   };
 
   const updateItemDiscount = (id: string, discount: number) => {
-    setCart(cart.map(item =>
-      item.id === id ? { ...item, discount } : item
-    ));
+    if (!activeTicket) return;
+    
+    ticketSystem.updateTicket(activeTicket.id, {
+      cart: cart.map(item =>
+        item.id === id ? { ...item, discount } : item
+      )
+    });
   };
 
   const removeFromCart = (id: string) => {
-    setCart(cart.filter(item => item.id !== id));
+    if (!activeTicket) return;
+    
+    ticketSystem.updateTicket(activeTicket.id, {
+      cart: cart.filter(item => item.id !== id)
+    });
+    
     toast({
       title: "Producto eliminado",
       description: "Producto removido del carrito"
@@ -375,10 +478,11 @@ export function SalesModule() {
   };
 
   const clearCart = () => {
-    setCart([]);
-    setSelectedCustomer(null);
-    setGlobalDiscount(0);
-    setNotes("");
+    if (!activeTicket) return;
+    
+    ticketSystem.clearTicketCart(activeTicket.id);
+    setAppliedPromotions([]); // Limpiar promociones también
+    
     toast({
       title: "Carrito limpio",
       description: "Todos los productos han sido removidos"
@@ -471,12 +575,23 @@ export function SalesModule() {
     ? (itemsSubtotal * globalDiscount / 100)
     : globalDiscount;
 
-  const subtotal = itemsSubtotal - globalDiscountAmount;
+  // Calcular descuento total de promociones
+  const promotionDiscountAmount = appliedPromotions.reduce((sum, promo) => sum + promo.discountAmount, 0);
+
+  const subtotal = itemsSubtotal - globalDiscountAmount - promotionDiscountAmount;
+  
+  // Calcular impuestos según configuración del país y categoría del producto
   const taxAmount = cart.reduce((sum, item) => {
     const itemTotal = (item.price * item.quantity) - item.discount;
-    // Aplicar tasa de impuesto estándar si el producto es taxable
-    const taxRate = item.taxable ? 0.16 : 0; // 16% IVA en México
-    return sum + (itemTotal * taxRate);
+    if (!item.taxable) return sum;
+    
+    // Buscar el producto para obtener su categoría completa
+    const product = products.find(p => p.id === item.id);
+    const category = product?.categoryId;
+    
+    // Calcular impuesto según país y categoría
+    const tax = calculateTax(itemTotal, category);
+    return sum + tax;
   }, 0);
   
   const total = subtotal + taxAmount;
@@ -488,6 +603,54 @@ export function SalesModule() {
 
   // Función para calcular el total
   const calculateTotal = () => finalTotal;
+
+  // Función para convertir CartItem del ticket al formato del servicio de promociones
+  const convertCartForPromotions = (ticketCart: TicketCartItem[]) => {
+    return ticketCart.map(item => ({
+      id: item.id,
+      name: item.name,
+      price: item.price,
+      quantity: item.quantity,
+      categoryId: item.category || 'general',
+      sku: item.sku,
+      discount: item.discount,
+      taxable: item.taxable
+    }));
+  };
+
+  // Función para manejar promociones aplicadas
+  const handlePromotionsApplied = (promotions: any[]) => {
+    const mappedPromotions: AppliedPromotion[] = promotions.map(promo => ({
+      id: promo.id,
+      name: promo.name,
+      description: promo.description,
+      type: promo.type,
+      discountAmount: promo.discountAmount,
+      affectedItems: promo.affectedItems,
+      priority: promo.priority
+    }));
+    
+    setAppliedPromotions(mappedPromotions);
+    
+    toast({
+      title: "Promociones aplicadas",
+      description: `${mappedPromotions.length} promoción(es) aplicada(s) por ${formatPrice(promotions.reduce((sum, p) => sum + p.discountAmount, 0))}`
+    });
+  };
+
+  // Función para verificar y mostrar promociones antes del pago
+  const checkForPromotions = () => {
+    if (cart.length === 0) {
+      toast({
+        title: "Carrito vacío",
+        description: "Agrega productos al carrito para ver promociones disponibles",
+        variant: "destructive"
+      });
+      return;
+    }
+    
+    setShowPromotionSelector(true);
+  };
 
   // Función para imprimir recibo automáticamente
   const printReceipt = async (sale: Sale) => {
@@ -611,8 +774,14 @@ export function SalesModule() {
         })),
         subtotal,
         tax: taxAmount,
-        discount: globalDiscountAmount,
+        discount: globalDiscountAmount + promotionDiscountAmount,
         total: finalTotal,
+        appliedPromotions: appliedPromotions.map(promo => ({
+          id: promo.id,
+          name: promo.name,
+          type: promo.type,
+          discountAmount: promo.discountAmount
+        })),
         paymentMethod: selectedPaymentMethod,
         status: 'completed',
         date: new Date(),
@@ -628,7 +797,14 @@ export function SalesModule() {
 
       toast({
         title: "¡Venta completada!",
-        description: `Venta por $${finalTotal.toFixed(2)} procesada exitosamente`,
+        description: `Venta por ${formatPrice(finalTotal)} procesada exitosamente`,
+      });
+
+      // Emitir evento de venta completada para actualizar dashboard y metas
+      eventBus.emit(SystemEvents.SALE_COMPLETED, { 
+        total: finalTotal,
+        sale: processedSale,
+        timestamp: new Date()
       });
 
       // Imprimir recibo automáticamente
@@ -636,8 +812,33 @@ export function SalesModule() {
         await printReceipt(processedSale);
       }
 
+      // Abrir cajón de dinero automáticamente para pagos en efectivo
+      if (selectedPaymentMethod === 'cash') {
+        try {
+          await cashDrawerService.openDrawer(
+            'sale_completed', 
+            processedSale.id, 
+            finalTotal
+          );
+          toast({
+            title: "Cajón abierto",
+            description: "El cajón de dinero se ha abierto automáticamente",
+            duration: 2000
+          });
+        } catch (error) {
+          console.error('Error abriendo cajón:', error);
+          toast({
+            title: "Error del cajón",
+            description: "No se pudo abrir el cajón de dinero automáticamente",
+            variant: "destructive",
+            duration: 3000
+          });
+        }
+      }
+
       // Limpiar carrito y cerrar modal
       clearCart();
+      setAppliedPromotions([]); // Limpiar promociones aplicadas
       setPaymentDialogOpen(false);
       setSelectedPaymentMethod("");
       setReceivedAmount(0);
@@ -668,7 +869,12 @@ export function SalesModule() {
 
       const newCustomer = await customersService.createCustomer(newCustomerData);
       
-      setSelectedCustomer(newCustomer);
+      if (activeTicket) {
+        ticketSystem.updateTicket(activeTicket.id, {
+          customer: newCustomer
+        });
+      }
+      
       setShowCustomerDialog(false);
       setCustomerForm({});
       
@@ -696,10 +902,52 @@ export function SalesModule() {
     );
   }
 
+  // Funciones helper para actualizar el ticket activo
+  const updateCustomer = (customer: Customer | null) => {
+    if (activeTicket) {
+      ticketSystem.updateTicket(activeTicket.id, { customer });
+    }
+  };
+
+  const updateDiscount = (discount: number) => {
+    if (activeTicket) {
+      ticketSystem.updateTicket(activeTicket.id, { globalDiscount: discount });
+    }
+  };
+
+  const updateDiscountType = (type: 'percentage' | 'fixed') => {
+    if (activeTicket) {
+      ticketSystem.updateTicket(activeTicket.id, { discountType: type });
+    }
+  };
+
+  const updateNotes = (notes: string) => {
+    if (activeTicket) {
+      ticketSystem.updateTicket(activeTicket.id, { notes });
+    }
+  };
+
+  const updateQuickSale = (quickSale: boolean) => {
+    if (activeTicket) {
+      ticketSystem.updateTicket(activeTicket.id, { quickSale });
+    }
+  };
+
   return (
-    <div className="flex h-screen">
+    <div className="flex flex-col h-screen">
+      {/* Sistema de Tickets */}
+      <TicketTabs
+        tickets={ticketSystem.tickets}
+        activeTicketId={ticketSystem.activeTicketId}
+        onSwitchTicket={ticketSystem.switchTicket}
+        onCreateTicket={() => ticketSystem.createTicket(false)}
+        onDeleteTicket={ticketSystem.deleteTicket}
+        maxTickets={9}
+      />
+      
+      <div className="flex flex-1 overflow-hidden">
       {/* Sección de Productos */}
-      <div className="flex-1 flex flex-col p-6 space-y-6 animate-slide-up">
+      <div className="flex-1 flex flex-col p-6 space-y-6 animate-slide-up overflow-y-auto">
         {/* Header mejorado */}
         <div className="glass rounded-lg p-6">
           <div className="flex items-center justify-between mb-4">
@@ -708,6 +956,28 @@ export function SalesModule() {
               <p className="text-muted-foreground">Gestiona tus ventas de manera eficiente</p>
             </div>
             <div className="flex items-center space-x-3">
+              {/* Toggle Modo Táctil */}
+              <Button 
+                variant={touchMode.isTouchEnabled ? "default" : "outline"}
+                className={cn(
+                  "glass flex items-center gap-2",
+                  touchMode.isTouchEnabled && "bg-gradient-to-r from-blue-600 to-blue-500"
+                )}
+                onClick={() => {
+                  touchMode.toggleTouchMode();
+                  touchMode.triggerHaptic('medium');
+                  toast({
+                    title: touchMode.isTouchEnabled ? "Modo Táctil Desactivado" : "Modo Táctil Activado",
+                    description: touchMode.isTouchEnabled 
+                      ? "Interfaz estándar restaurada" 
+                      : "Interfaz optimizada para pantallas táctiles"
+                  });
+                }}
+              >
+                <Monitor className="w-4 h-4" />
+                {touchMode.isTouchEnabled ? "Modo Táctil ON" : "Modo Táctil"}
+              </Button>
+              
               <Button variant="outline" className="glass flex items-center gap-2">
                 <Scan className="w-4 h-4" />
                 Escanear Código
@@ -734,7 +1004,7 @@ export function SalesModule() {
               <div className="flex items-center">
                 <DollarSign className="w-8 h-8 text-pos-success" />
                 <div className="ml-3">
-                  <p className="text-pos-success font-semibold">${finalTotal.toFixed(2)}</p>
+                  <p className="text-pos-success font-semibold">{formatPrice(finalTotal)}</p>
                   <p className="text-muted-foreground text-sm">Total Venta</p>
                 </div>
               </div>
@@ -818,16 +1088,29 @@ export function SalesModule() {
             <Switch 
               id="quick-sale" 
               checked={quickSale}
-              onCheckedChange={setQuickSale}
+              onCheckedChange={updateQuickSale}
             />
             <Label htmlFor="quick-sale">Venta rápida (sin cliente)</Label>
           </div>
         </div>
 
-        {/* Grid de productos mejorado */}
+        {/* Grid de productos - Condicional según modo táctil */}
         <div className="flex-1 glass rounded-lg p-6">
           <ScrollArea className="h-full">
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+            {touchMode.isTouchEnabled ? (
+              // Modo Táctil: Grid optimizado
+              <TouchProductGrid
+                products={filteredProducts}
+                onProductSelect={addToCart}
+                columns={touchMode.gridColumns as 2 | 3 | 4}
+                showStock={true}
+                showPrice={true}
+                showImage={true}
+                formatPrice={formatPrice}
+              />
+            ) : (
+              // Modo Normal: Grid estándar
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
               {filteredProducts.map((product) => (
                 <Card 
                   key={product.id} 
@@ -844,7 +1127,7 @@ export function SalesModule() {
                       <p className="text-xs text-muted-foreground">{product.sku}</p>
                       
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-lg text-pos-success">${product.price.toFixed(2)}</span>
+                        <span className="font-bold text-lg text-pos-success">{formatPrice(product.price)}</span>
                         <Badge 
                           variant={product.stock > product.minStock ? "default" : product.stock > 0 ? "secondary" : "destructive"}
                           className="text-xs"
@@ -875,6 +1158,7 @@ export function SalesModule() {
                 </Card>
               ))}
             </div>
+            )}
           </ScrollArea>
         </div>
       </div>
@@ -909,7 +1193,7 @@ export function SalesModule() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setSelectedCustomer(null)}
+                      onClick={() => updateCustomer(null)}
                       className="text-pos-danger hover:text-pos-danger hover:bg-pos-danger/10"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -919,10 +1203,10 @@ export function SalesModule() {
               ) : (
                 <div className="space-y-2">
                   <Select 
-                    value={selectedCustomer?.id || ""} 
+                    value={(selectedCustomer as Customer | null)?.id || ""} 
                     onValueChange={(value) => {
                       const customer = customers.find(c => c.id === value);
-                      setSelectedCustomer(customer || null);
+                      updateCustomer(customer || null);
                     }}
                   >
                     <SelectTrigger className="glass">
@@ -970,7 +1254,7 @@ export function SalesModule() {
                           <h4 className="font-medium text-sm">{item.name}</h4>
                           <p className="text-xs text-muted-foreground">{item.sku}</p>
                           <p className="text-sm font-medium text-pos-success">
-                            ${item.price.toFixed(2)} × {item.quantity} = ${(item.price * item.quantity).toFixed(2)}
+                            {formatPrice(item.price)} × {item.quantity} = {formatPrice(item.price * item.quantity)}
                           </p>
                         </div>
                         <Button
@@ -1019,7 +1303,7 @@ export function SalesModule() {
                       {item.discount > 0 && (
                         <div className="mt-2 p-2 glass rounded border border-pos-success/20">
                           <p className="text-xs text-pos-success">
-                            Descuento: -${item.discount.toFixed(2)}
+                            Descuento: -{formatPrice(item.discount)}
                           </p>
                         </div>
                       )}
@@ -1042,10 +1326,10 @@ export function SalesModule() {
                   type="number"
                   placeholder="0"
                   value={globalDiscount}
-                  onChange={(e) => setGlobalDiscount(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => updateDiscount(parseFloat(e.target.value) || 0)}
                   className="flex-1 glass"
                 />
-                <Select value={discountType} onValueChange={(value: 'percentage' | 'fixed') => setDiscountType(value)}>
+                <Select value={discountType} onValueChange={(value: 'percentage' | 'fixed') => updateDiscountType(value)}>
                   <SelectTrigger className="w-20 glass">
                     <SelectValue />
                   </SelectTrigger>
@@ -1063,38 +1347,96 @@ export function SalesModule() {
               <Textarea
                 placeholder="Notas adicionales..."
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => updateNotes(e.target.value)}
                 rows={2}
                 className="text-sm glass"
               />
             </div>
 
+            {/* Promociones aplicadas */}
+            {appliedPromotions.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm font-medium flex items-center">
+                    <Zap className="w-4 h-4 mr-2 text-yellow-500" />
+                    Promociones Activas
+                  </Label>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setAppliedPromotions([])}
+                    className="text-pos-danger hover:text-pos-danger hover:bg-pos-danger/10"
+                  >
+                    <X className="w-3 h-3" />
+                  </Button>
+                </div>
+                <div className="space-y-1 p-3 glass rounded-lg border border-green-200 bg-green-50">
+                  {appliedPromotions.map((promo) => (
+                    <div key={promo.id} className="flex items-center justify-between text-sm">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                        <span className="text-green-800 font-medium">{promo.name}</span>
+                      </div>
+                      <span className="text-green-600 font-semibold">-{formatPrice(promo.discountAmount)}</span>
+                    </div>
+                  ))}
+                  <Separator className="bg-green-300 my-2" />
+                  <div className="flex items-center justify-between font-bold text-sm">
+                    <span className="text-green-800">Total descuento promociones:</span>
+                    <span className="text-green-600">-{formatPrice(promotionDiscountAmount)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Botón para verificar promociones */}
+            <Button
+              variant="outline"
+              className="w-full glass border-yellow-300 text-yellow-700 hover:bg-yellow-50"
+              onClick={checkForPromotions}
+              disabled={cart.length === 0}
+            >
+              <Zap className="w-4 h-4 mr-2" />
+              {appliedPromotions.length > 0 ? 'Cambiar Promociones' : 'Verificar Promociones'}
+              {cart.length > 0 && (
+                <Badge variant="secondary" className="ml-2">
+                  Disponibles
+                </Badge>
+              )}
+            </Button>
+
             {/* Resumen de totales */}
             <div className="space-y-2 p-4 glass rounded-lg border border-border">
               <div className="flex justify-between text-sm">
                 <span>Subtotal:</span>
-                <span className="font-medium">${itemsSubtotal.toFixed(2)}</span>
+                <span className="font-medium">{formatPrice(itemsSubtotal)}</span>
               </div>
               {globalDiscountAmount > 0 && (
                 <div className="flex justify-between text-sm text-pos-success">
-                  <span>Descuento:</span>
-                  <span className="font-medium">-${globalDiscountAmount.toFixed(2)}</span>
+                  <span>Descuento manual:</span>
+                  <span className="font-medium">-{formatPrice(globalDiscountAmount)}</span>
+                </div>
+              )}
+              {promotionDiscountAmount > 0 && (
+                <div className="flex justify-between text-sm text-yellow-600">
+                  <span>Descuento promociones:</span>
+                  <span className="font-medium">-{formatPrice(promotionDiscountAmount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm">
-                <span>Impuestos:</span>
-                <span className="font-medium">${taxAmount.toFixed(2)}</span>
+                <span>Impuestos ({preset?.taxConfig.name || 'IVA'}):</span>
+                <span className="font-medium">{formatPrice(taxAmount)}</span>
               </div>
               {paymentFee > 0 && (
                 <div className="flex justify-between text-sm text-pos-warning">
                   <span>Comisión:</span>
-                  <span className="font-medium">${paymentFee.toFixed(2)}</span>
+                  <span className="font-medium">{formatPrice(paymentFee)}</span>
                 </div>
               )}
               <Separator className="my-2" />
               <div className="flex justify-between font-bold text-lg">
                 <span>Total:</span>
-                <span className="text-pos-success">${finalTotal.toFixed(2)}</span>
+                <span className="text-pos-success">{formatPrice(finalTotal)}</span>
               </div>
             </div>
 
@@ -1120,6 +1462,30 @@ export function SalesModule() {
 
             {/* Botones de acción */}
             <div className="space-y-2">
+              {/* Botón para abrir cajón manualmente */}
+              <Button
+                variant="outline"
+                className="w-full glass border-blue-300 text-blue-700 hover:bg-blue-50"
+                onClick={async () => {
+                  try {
+                    await cashDrawerService.openDrawer('manual_open');
+                    toast({
+                      title: "Cajón abierto",
+                      description: "El cajón de dinero se ha abierto manualmente"
+                    });
+                  } catch (error) {
+                    toast({
+                      title: "Error del cajón",
+                      description: "No se pudo abrir el cajón de dinero",
+                      variant: "destructive"
+                    });
+                  }
+                }}
+              >
+                <DollarSign className="w-4 h-4 mr-2" />
+                Abrir Cajón
+              </Button>
+
               <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
                 <DialogTrigger asChild>
                   <Button className="w-full gradient-primary">
@@ -1131,7 +1497,7 @@ export function SalesModule() {
                   <DialogHeader>
                     <DialogTitle>Procesar Pago - Métodos Múltiples</DialogTitle>
                     <DialogDescription>
-                      Total a pagar: ${finalTotal.toFixed(2)} • Soporte para pagos mixtos
+                      Total a pagar: {formatPrice(finalTotal)} • Soporte para pagos mixtos
                     </DialogDescription>
                   </DialogHeader>
                   
@@ -1260,6 +1626,20 @@ export function SalesModule() {
                               <span>Total Final:</span>
                               <span className="text-pos-success">${finalTotal.toFixed(2)}</span>
                             </div>
+                            
+                            {appliedPromotions.length > 0 && (
+                              <div className="border-t pt-2 mt-2">
+                                <p className="text-xs text-muted-foreground mb-1">Promociones aplicadas:</p>
+                                <div className="space-y-1">
+                                  {appliedPromotions.map(promo => (
+                                    <div key={promo.id} className="flex justify-between text-xs">
+                                      <span className="text-green-700">• {promo.name}</span>
+                                      <span className="text-green-700 font-medium">-${promo.discountAmount.toFixed(2)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1392,9 +1772,8 @@ export function SalesModule() {
             </DialogHeader>
             
             <div className="flex-1 p-6 pt-0">
-              <BarcodeScannerModule
+              <BarcodeModule
                 mode="sales"
-                onScanComplete={handleScanResult}
                 onProductFound={(product) => {
                   if (product) {
                     const compatibleProduct: Product = {
@@ -1403,7 +1782,7 @@ export function SalesModule() {
                       description: product.description || '',
                       sku: product.sku,
                       barcode: product.barcode || '',
-                      categoryId: product.category || 'general',
+                      categoryId: typeof product.categoryId === 'string' ? product.categoryId : 'general',
                       tags: [],
                       price: product.price,
                       cost: product.price * 0.6, // Estimación
@@ -1424,6 +1803,7 @@ export function SalesModule() {
                       alternativeSuppliers: [],
                       trackBatches: false,
                       batches: [],
+                      hasExpirationDate: false,
                       images: [],
                       searchKeywords: [product.name.toLowerCase()],
                       status: "active" as const,
@@ -1464,6 +1844,17 @@ export function SalesModule() {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Selector de Promociones */}
+      <PromotionSelector
+        cart={convertCartForPromotions(cart)}
+        customer={selectedCustomer}
+        subtotal={itemsSubtotal}
+        onPromotionsApplied={handlePromotionsApplied}
+        isOpen={showPromotionSelector}
+        onClose={() => setShowPromotionSelector(false)}
+      />
+      </div>
     </div>
   );
 }

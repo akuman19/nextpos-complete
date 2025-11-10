@@ -11,6 +11,10 @@ import { customersService, type Customer } from "@/services/customersService";
 import { salesService, type Sale } from "@/services/salesService";
 import { inventoryService, type StockAlert } from "@/services/inventoryService";
 import { type Product } from "@/types/inventory";
+import SalesGoalsWidget from "@/components/pos/SalesGoalsWidget";
+import { eventBus, SystemEvents } from "@/services/eventBus";
+import { currencyService } from "@/services/currencyService";
+import { useCountryConfig } from "@/hooks/useCountryConfig";
 import {
   TrendingUp,
   TrendingDown,
@@ -22,9 +26,6 @@ import {
   Clock,
   Star,
   AlertTriangle,
-  CreditCard,
-  Split,
-  Wallet,
   Bell,
   X
 } from "lucide-react";
@@ -52,12 +53,14 @@ interface DashboardData {
   totalCustomers: number;
   totalProducts: number;
   lowStockProducts: number;
+  monthlySales: number; // Agregar ventas mensuales
 }
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { notifications, unreadCount, markAsRead, dismissNotification, triggerEvent } = useNotifications();
+  const { config: countryConfig } = useCountryConfig();
   
   // Estado para datos reales
   const [loading, setLoading] = useState(true);
@@ -70,6 +73,7 @@ const Dashboard: React.FC = () => {
     totalCustomers: 0,
     totalProducts: 0,
     lowStockProducts: 0,
+    monthlySales: 0,
   });
   const [recentSales, setRecentSales] = useState<Sale[]>([]);
   const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
@@ -78,6 +82,30 @@ const Dashboard: React.FC = () => {
   // Cargar datos al montar el componente
   useEffect(() => {
     loadDashboardData();
+    
+    // Escuchar evento de venta completada para actualizar en tiempo real
+    const unsubscribe = eventBus.on(SystemEvents.SALE_COMPLETED, (data) => {
+      // Recargar datos cuando se complete una venta
+      loadDashboardData();
+      
+      // Mostrar notificación de actualización
+      toast({
+        title: "✅ Venta registrada",
+        description: `Meta actualizada. Total: ${currencyService.formatCurrency(data.total)}`,
+        duration: 3000,
+      });
+    });
+
+    // Escuchar cambios de configuración de país
+    const unsubscribeCountry = eventBus.on(SystemEvents.COUNTRY_CHANGED, () => {
+      // Recargar datos cuando cambie el país
+      loadDashboardData();
+    });
+
+    return () => {
+      unsubscribe();
+      unsubscribeCountry();
+    };
   }, []);
 
   const loadDashboardData = async () => {
@@ -100,11 +128,20 @@ const Dashboard: React.FC = () => {
         return saleDate >= today;
       });
 
+      // Calcular ventas del mes
+      const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+      const monthlySales = sales.filter(sale => {
+        const saleDate = new Date(sale.createdAt);
+        return saleDate >= startOfMonth;
+      });
+
       const totalSalesToday = todaySales.reduce((sum, sale) => sum + sale.total, 0);
+      const totalSalesMonth = monthlySales.reduce((sum, sale) => sum + sale.total, 0);
       const lowStockProducts = products.filter(p => p.stock <= p.minStock).length;
 
       setDashboardData({
         todaySales: totalSalesToday,
+        monthlySales: totalSalesMonth,
         salesChange: 12.5, // Placeholder - would need yesterday's data to calculate
         transactionsChange: 8.3, // Placeholder
         totalTransactions: sales.length,
@@ -196,10 +233,6 @@ const Dashboard: React.FC = () => {
     navigate('/ventas');
   };
 
-  const handleDemoPayments = () => {
-    navigate('/demo-pagos');
-  };
-
   const handleAlertAction = (alertType: string) => {
     switch (alertType) {
       case 'warning':
@@ -208,9 +241,6 @@ const Dashboard: React.FC = () => {
       case 'info':
         // Simular actualización disponible
         alert('Función de actualización no implementada');
-        break;
-      case 'success':
-        navigate('/demo-pagos');
         break;
       default:
         break;
@@ -256,10 +286,6 @@ const Dashboard: React.FC = () => {
             <ShoppingCart className="w-4 h-4 mr-2" />
             Nueva Venta
           </Button>
-          <Button variant="outline" className="glass" onClick={handleDemoPayments}>
-            <CreditCard className="w-4 h-4 mr-2" />
-            Demo Pagos
-          </Button>
         </div>
       </div>
 
@@ -269,7 +295,6 @@ const Dashboard: React.FC = () => {
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2">
-                <Bell className="h-5 w-5" />
                 Notificaciones
                 {unreadCount > 0 && (
                   <Badge variant="destructive">{unreadCount}</Badge>
@@ -418,6 +443,13 @@ const Dashboard: React.FC = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Widget de Metas de Ventas */}
+      <SalesGoalsWidget 
+        dailySales={dashboardData.todaySales}
+        monthlySales={dashboardData.monthlySales}
+        className="animate-slide-up"
+      />
 
       {/* Alerts */}
       {alerts.length > 0 && (

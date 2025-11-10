@@ -13,20 +13,24 @@ import {
   EyeOff, 
   Lock, 
   User, 
+  Users,
   AlertTriangle,
   Loader2,
   Shield
 } from 'lucide-react';
+import nextPOSLogo from '../../assets/nextpos-logo.png';
 
 interface LoginFormProps {
   onSuccess?: () => void;
   onForgotPassword?: () => void;
+  onSecurityRecovery?: () => void;
   onRegister?: () => void;
 }
 
 const LoginForm: React.FC<LoginFormProps> = ({ 
   onSuccess, 
-  onForgotPassword, 
+  onForgotPassword,
+  onSecurityRecovery,
   onRegister 
 }) => {
   const { login, isLoading, error } = useAuth();
@@ -88,30 +92,34 @@ const LoginForm: React.FC<LoginFormProps> = ({
     }
   };
 
-  const demoCredentials = [
-    { email: 'admin@nextpos.com', password: 'admin123', role: 'Super Administrador' },
-    { email: 'manager@nextpos.com', password: 'manager123', role: 'Gerente' },
-    { email: 'cashier@nextpos.com', password: 'cashier123', role: 'Cajero' }
-  ];
-
-  const loginWithDemo = (email: string, password: string) => {
-    setFormData(prev => ({
-      ...prev,
+  // Función para llenar automáticamente las credenciales de demostración
+  const fillDemoCredentials = (email: string, password: string) => {
+    setFormData({
       email,
-      password
-    }));
+      password,
+      rememberMe: false
+    });
+    setFormErrors({});
   };
 
+
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 p-4">
       <div className="w-full max-w-md space-y-6">
         {/* Logo y título */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center">
-            <Shield className="h-8 w-8 text-white" />
+        <div className="text-center space-y-4">
+          <div className="mx-auto w-32 h-32 flex items-center justify-center">
+            <img 
+              src={nextPOSLogo} 
+              alt="NextPOS Logo" 
+              className="w-full h-full object-contain drop-shadow-2xl"
+            />
           </div>
-          <h1 className="text-2xl font-bold text-foreground">NextPOS</h1>
-          <p className="text-gray-600">Inicia sesión para continuar</p>
+          <div>
+            <h1 className="text-3xl font-bold text-foreground">NextPOS</h1>
+            <p className="text-gray-600 dark:text-gray-400 mt-2">Inicia sesión para continuar</p>
+          </div>
         </div>
 
         {/* Formulario de login */}
@@ -214,61 +222,82 @@ const LoginForm: React.FC<LoginFormProps> = ({
               </Button>
 
               {/* Enlaces adicionales */}
-              <div className="flex justify-between text-sm">
-                <button
-                  type="button"
-                  onClick={onForgotPassword}
-                  className="text-blue-600 hover:text-blue-800 underline"
-                  disabled={isLoading}
-                >
-                  ¿Olvidaste tu contraseña?
-                </button>
-                <button
-                  type="button"
-                  onClick={onRegister}
-                  className="text-blue-600 hover:text-blue-800 underline"
-                  disabled={isLoading}
-                >
-                  Registrarse
-                </button>
+              <div className="flex flex-col gap-2">
+                <div className="flex justify-center text-sm">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // En Electron, usar recuperación offline
+                      if (typeof window !== 'undefined' && window.electronAPI && onSecurityRecovery) {
+                        onSecurityRecovery();
+                      } else {
+                        // En web, usar recuperación por email
+                        onForgotPassword?.();
+                      }
+                    }}
+                    className="text-blue-600 hover:text-blue-800 underline"
+                    disabled={isLoading}
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                </div>
+                
+                {/* Opción de recuperación offline (solo visible en Electron, informativa) */}
+                {typeof window !== 'undefined' && window.electronAPI && onSecurityRecovery && (
+                  <div className="text-center">
+                    <Separator className="my-2" />
+                    <p className="text-xs text-gray-500 flex items-center justify-center gap-1">
+                      <Shield className="w-3 h-3" />
+                      Modo offline: Recuperación por preguntas de seguridad
+                    </p>
+                  </div>
+                )}
               </div>
             </form>
           </CardContent>
         </Card>
 
-        {/* Credenciales de demo */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Cuentas de Demostración</CardTitle>
-            <CardDescription>
-              Usa estas credenciales para probar el sistema
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {demoCredentials.map((cred, index) => (
-                <div key={index} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
-                  <div>
-                    <p className="font-medium">{cred.role}</p>
-                    <p className="text-sm text-gray-600">
-                      {cred.email} / {cred.password}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => loginWithDemo(cred.email, cred.password)}
-                    disabled={isLoading}
-                  >
-                    Usar
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Información adicional */}
+        {/* Credenciales de Demostración */}
+        <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-200 mb-6">
+          <h3 className="text-sm font-semibold text-blue-800 mb-3 flex items-center gap-2">
+            <Users className="w-4 h-4" />
+            Usuarios de Demostración
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <button
+              type="button"
+              onClick={() => fillDemoCredentials('admin@nextpos.com', 'admin123')}
+              className="bg-white p-3 rounded border border-blue-100 hover:bg-blue-50 hover:border-blue-200 transition-colors cursor-pointer text-left"
+            >
+              <div className="font-medium text-blue-900">👑 Super Admin</div>
+              <div className="text-blue-700">admin@nextpos.com</div>
+              <div className="text-blue-600">admin123</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemoCredentials('manager@nextpos.com', 'manager123')}
+              className="bg-white p-3 rounded border border-blue-100 hover:bg-blue-50 hover:border-blue-200 transition-colors cursor-pointer text-left"
+            >
+              <div className="font-medium text-blue-900">👔 Gerente</div>
+              <div className="text-blue-700">manager@nextpos.com</div>
+              <div className="text-blue-600">manager123</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemoCredentials('cashier@nextpos.com', 'cashier123')}
+              className="bg-white p-3 rounded border border-blue-100 hover:bg-blue-50 hover:border-blue-200 transition-colors cursor-pointer text-left"
+            >
+              <div className="font-medium text-blue-900">💰 Cajero</div>
+              <div className="text-blue-700">cashier@nextpos.com</div>
+              <div className="text-blue-600">cashier123</div>
+            </button>
+          </div>
+          <div className="mt-3 text-xs text-blue-600 text-center">
+            ✨ Haz clic en cualquier usuario para llenar automáticamente los campos
+          </div>
+        </div>
+
         <div className="text-center text-sm text-gray-500">
           <p>© 2024 NextPOS. Todos los derechos reservados.</p>
         </div>

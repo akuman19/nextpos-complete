@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -11,7 +11,14 @@ import { Textarea } from '../ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ScrollArea } from '../ui/scroll-area';
 import { Alert, AlertDescription } from '../ui/alert';
+import { Calendar } from '../ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { Progress } from '../ui/progress';
 import { useToast } from '@/hooks/use-toast';
+import { auditService, AuditEvent, AuditStats, AuditFilters } from '@/services/auditService';
+import { generateAuditData } from '@/utils/generateAuditData';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 import {
   Search,
   Shield,
@@ -30,7 +37,7 @@ import {
   Activity,
   Filter,
   Download,
-  Calendar,
+  Calendar as CalendarIcon,
   FileText,
   Database,
   Lock,
@@ -49,1012 +56,1219 @@ import {
   AlertCircle,
   BookOpen,
   UserCheck,
-  Building,
-  CreditCard,
-  ShoppingCart
+  Zap,
+  BarChart3,
+  PieChart,
+  XCircle,
+  Play,
+  Loader2,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Copy,
+  Share
 } from 'lucide-react';
 
-interface AuditLog {
-  id: string;
-  timestamp: Date;
-  userId: string;
-  userName: string;
-  userRole: string;
-  module: 'products' | 'sales' | 'customers' | 'invoices' | 'payments' | 'inventory' | 'users' | 'settings' | 'reports' | 'cash';
-  action: 'create' | 'update' | 'delete' | 'view' | 'export' | 'login' | 'logout' | 'approve' | 'cancel';
-  entityType: string;
-  entityId: string;
-  entityName: string;
-  description: string;
-  oldValues?: Record<string, any>;
-  newValues?: Record<string, any>;
-  changes?: string[];
-  ipAddress: string;
-  deviceInfo: string;
-  sessionId: string;
-  severity: 'low' | 'medium' | 'high' | 'critical';
-  status: 'success' | 'failed' | 'pending';
-  notes?: string;
-}
+// Componente de estadísticas en tiempo real
+const StatsCard: React.FC<{
+  title: string;
+  value: string | number;
+  icon: React.ReactNode;
+  trend?: number;
+  description?: string;
+  color?: 'default' | 'success' | 'warning' | 'error';
+}> = ({ title, value, icon, trend, description, color = 'default' }) => {
+  const colorClasses = {
+    default: 'text-blue-600 bg-blue-100',
+    success: 'text-green-600 bg-green-100',
+    warning: 'text-yellow-600 bg-yellow-100',
+    error: 'text-red-600 bg-red-100'
+  };
 
-interface UserSession {
-  id: string;
-  userId: string;
-  userName: string;
-  startTime: Date;
-  endTime?: Date;
-  ipAddress: string;
-  deviceInfo: string;
-  status: 'active' | 'expired' | 'closed';
-  actionsCount: number;
-  lastActivity: Date;
-  location?: string;
-}
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium text-gray-600">{title}</p>
+            <div className="flex items-center space-x-2">
+              <p className="text-2xl font-bold">{value}</p>
+              {trend !== undefined && (
+                <Badge variant={trend > 0 ? "default" : "secondary"} className="text-xs">
+                  {trend > 0 ? '+' : ''}{trend}%
+                </Badge>
+              )}
+            </div>
+            {description && (
+              <p className="text-xs text-gray-500 mt-1">{description}</p>
+            )}
+          </div>
+          <div className={`p-3 rounded-full ${colorClasses[color]}`}>
+            {icon}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
 
-interface SystemEvent {
-  id: string;
-  timestamp: Date;
-  type: 'system_start' | 'system_stop' | 'backup' | 'maintenance' | 'error' | 'warning' | 'update';
-  severity: 'info' | 'warning' | 'error' | 'critical';
-  message: string;
-  details?: string;
-  affectedModules: string[];
-  resolved: boolean;
-  resolvedBy?: string;
-  resolvedAt?: Date;
-}
+// Componente de evento de auditoría mejorado
+const AuditEventItem: React.FC<{ 
+  event: AuditEvent; 
+  onViewDetails: (event: AuditEvent) => void;
+  isExpanded?: boolean;
+}> = ({ event, onViewDetails, isExpanded = false }) => {
+  const [expanded, setExpanded] = useState(isExpanded);
 
-const mockAuditLogs: AuditLog[] = [
-  {
-    id: "AUD-001",
-    timestamp: new Date("2025-09-16T10:30:00"),
-    userId: "USR-001",
-    userName: "María González",
-    userRole: "Administrador",
-    module: "products",
-    action: "update",
-    entityType: "Producto",
-    entityId: "PROD-001",
-    entityName: "Café Premium 500g",
-    description: "Actualización de precio de producto",
-    oldValues: { price: 250, stock: 100 },
-    newValues: { price: 280, stock: 100 },
-    changes: ["Precio: $250 → $280"],
-    ipAddress: "192.168.1.100",
-    deviceInfo: "Chrome 118.0.0.0 / Windows 11",
-    sessionId: "SES-001",
-    severity: "medium",
-    status: "success"
-  },
-  {
-    id: "AUD-002",
-    timestamp: new Date("2025-09-16T10:15:00"),
-    userId: "USR-002",
-    userName: "Carlos Ruiz",
-    userRole: "Cajero",
-    module: "sales",
-    action: "create",
-    entityType: "Venta",
-    entityId: "VNT-001",
-    entityName: "Venta #VNT-001",
-    description: "Nueva venta registrada",
-    newValues: { total: 1250, items: 3, customer: "Cliente General" },
-    ipAddress: "192.168.1.101",
-    deviceInfo: "Chrome 118.0.0.0 / Windows 10",
-    sessionId: "SES-002",
-    severity: "low",
-    status: "success"
-  },
-  {
-    id: "AUD-003",
-    timestamp: new Date("2025-09-16T09:45:00"),
-    userId: "USR-001",
-    userName: "María González",
-    userRole: "Administrador",
-    module: "inventory",
-    action: "update",
-    entityType: "Inventario",
-    entityId: "INV-001",
-    entityName: "Ajuste de inventario",
-    description: "Ajuste manual de stock por merma",
-    oldValues: { stock: 50 },
-    newValues: { stock: 45 },
-    changes: ["Stock: 50 → 45 (Merma reportada)"],
-    ipAddress: "192.168.1.100",
-    deviceInfo: "Chrome 118.0.0.0 / Windows 11",
-    sessionId: "SES-001",
-    severity: "high",
-    status: "success",
-    notes: "Productos dañados por humedad"
-  },
-  {
-    id: "AUD-004",
-    timestamp: new Date("2025-09-16T09:30:00"),
-    userId: "USR-003",
-    userName: "Ana Martínez",
-    userRole: "Supervisor",
-    module: "invoices",
-    action: "cancel",
-    entityType: "Factura",
-    entityId: "INV-001",
-    entityName: "Factura #INV-001",
-    description: "Cancelación de factura por error",
-    oldValues: { status: "emitida", total: 2500 },
-    newValues: { status: "cancelada", total: 0 },
-    changes: ["Estado: emitida → cancelada"],
-    ipAddress: "192.168.1.102",
-    deviceInfo: "Firefox 119.0 / Windows 11",
-    sessionId: "SES-003",
-    severity: "critical",
-    status: "success",
-    notes: "Cliente solicitó cancelación por error en productos"
-  },
-  {
-    id: "AUD-005",
-    timestamp: new Date("2025-09-16T08:00:00"),
-    userId: "USR-002",
-    userName: "Carlos Ruiz",
-    userRole: "Cajero",
-    module: "cash",
-    action: "create",
-    entityType: "Apertura de Caja",
-    entityId: "CASH-001",
-    entityName: "Apertura Caja Principal",
-    description: "Apertura de caja con monto inicial",
-    newValues: { initialAmount: 5000, cashier: "Carlos Ruiz" },
-    ipAddress: "192.168.1.101",
-    deviceInfo: "Chrome 118.0.0.0 / Windows 10",
-    sessionId: "SES-002",
-    severity: "medium",
-    status: "success"
-  }
-];
-
-const mockUserSessions: UserSession[] = [
-  {
-    id: "SES-001",
-    userId: "USR-001",
-    userName: "María González",
-    startTime: new Date("2025-09-16T08:00:00"),
-    ipAddress: "192.168.1.100",
-    deviceInfo: "Chrome 118.0.0.0 / Windows 11",
-    status: "active",
-    actionsCount: 15,
-    lastActivity: new Date("2025-09-16T10:30:00"),
-    location: "Oficina Principal"
-  },
-  {
-    id: "SES-002",
-    userId: "USR-002",
-    userName: "Carlos Ruiz",
-    startTime: new Date("2025-09-16T08:30:00"),
-    ipAddress: "192.168.1.101",
-    deviceInfo: "Chrome 118.0.0.0 / Windows 10",
-    status: "active",
-    actionsCount: 28,
-    lastActivity: new Date("2025-09-16T10:15:00"),
-    location: "Caja Principal"
-  },
-  {
-    id: "SES-003",
-    userId: "USR-003",
-    userName: "Ana Martínez",
-    startTime: new Date("2025-09-15T14:00:00"),
-    endTime: new Date("2025-09-15T18:00:00"),
-    ipAddress: "192.168.1.102",
-    deviceInfo: "Firefox 119.0 / Windows 11",
-    status: "closed",
-    actionsCount: 42,
-    lastActivity: new Date("2025-09-15T18:00:00"),
-    location: "Supervisión"
-  }
-];
-
-const mockSystemEvents: SystemEvent[] = [
-  {
-    id: "SYS-001",
-    timestamp: new Date("2025-09-16T07:00:00"),
-    type: "system_start",
-    severity: "info",
-    message: "Sistema iniciado correctamente",
-    details: "Inicialización completa de todos los módulos",
-    affectedModules: ["all"],
-    resolved: true
-  },
-  {
-    id: "SYS-002",
-    timestamp: new Date("2025-09-16T03:00:00"),
-    type: "backup",
-    severity: "info",
-    message: "Respaldo automático completado",
-    details: "Respaldo de base de datos y archivos del sistema",
-    affectedModules: ["database", "files"],
-    resolved: true
-  },
-  {
-    id: "SYS-003",
-    timestamp: new Date("2025-09-15T16:30:00"),
-    type: "warning",
-    severity: "warning",
-    message: "Espacio en disco bajo",
-    details: "El disco principal tiene menos del 15% de espacio libre",
-    affectedModules: ["storage"],
-    resolved: false
-  }
-];
-
-export default function AuditModule() {
-  const [auditLogs] = useState<AuditLog[]>(mockAuditLogs);
-  const [userSessions] = useState<UserSession[]>(mockUserSessions);
-  const [systemEvents] = useState<SystemEvent[]>(mockSystemEvents);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedModule, setSelectedModule] = useState("todos");
-  const [selectedAction, setSelectedAction] = useState("todas");
-  const [selectedSeverity, setSelectedSeverity] = useState("todas");
-  const [selectedUser, setSelectedUser] = useState("todos");
-  const [dateRange, setDateRange] = useState("hoy");
-  const [activeTab, setActiveTab] = useState("logs");
-  const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
-  const [showLogDialog, setShowLogDialog] = useState(false);
-
-  const { toast } = useToast();
-
-  const filteredLogs = auditLogs.filter(log => {
-    const matchesSearch = log.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         log.entityName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         log.userName.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const matchesModule = selectedModule === "todos" || log.module === selectedModule;
-    const matchesAction = selectedAction === "todas" || log.action === selectedAction;
-    const matchesSeverity = selectedSeverity === "todas" || log.severity === selectedSeverity;
-    const matchesUser = selectedUser === "todos" || log.userId === selectedUser;
-    
-    // Filtro de fecha (simplificado para el ejemplo)
-    const today = new Date();
-    const logDate = new Date(log.timestamp);
-    let matchesDate = true;
-    
-    if (dateRange === "hoy") {
-      matchesDate = logDate.toDateString() === today.toDateString();
-    } else if (dateRange === "semana") {
-      const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-      matchesDate = logDate >= weekAgo;
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'success': return <CheckCircle className="w-4 h-4 text-green-500" />;
+      case 'error': return <XCircle className="w-4 h-4 text-red-500" />;
+      case 'warning': return <AlertTriangle className="w-4 h-4 text-yellow-500" />;
+      default: return <Info className="w-4 h-4 text-blue-500" />;
     }
-    
-    return matchesSearch && matchesModule && matchesAction && matchesSeverity && matchesUser && matchesDate;
-  });
+  };
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
-      case 'low': return 'text-pos-success';
-      case 'medium': return 'text-pos-warning';
-      case 'high': return 'text-pos-danger';
-      case 'critical': return 'text-red-600';
-      default: return 'text-muted-foreground';
+      case 'critical': return 'bg-red-100 text-red-800 border-red-200';
+      case 'high': return 'bg-orange-100 text-orange-800 border-orange-200';
+      case 'medium': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      default: return 'bg-green-100 text-green-800 border-green-200';
     }
   };
 
-  const getSeverityBadge = (severity: string) => {
-    switch (severity) {
-      case 'low': return 'default';
-      case 'medium': return 'secondary';
-      case 'high': return 'destructive';
-      case 'critical': return 'destructive';
-      default: return 'outline';
-    }
+  const formatTimestamp = (timestamp: Date | any) => {
+    const date = timestamp instanceof Date ? timestamp : timestamp?.toDate?.() || new Date();
+    return format(date, 'dd/MM/yyyy HH:mm:ss', { locale: es });
   };
 
-  const getActionIcon = (action: string) => {
-    switch (action) {
-      case 'create': return <Plus className="w-4 h-4 text-pos-success" />;
-      case 'update': return <Edit className="w-4 h-4 text-pos-warning" />;
-      case 'delete': return <Trash2 className="w-4 h-4 text-pos-danger" />;
-      case 'view': return <Eye className="w-4 h-4 text-pos-info" />;
-      case 'export': return <Download className="w-4 h-4 text-pos-primary" />;
-      case 'login': return <Unlock className="w-4 h-4 text-pos-success" />;
-      case 'logout': return <Lock className="w-4 h-4 text-muted-foreground" />;
-      case 'approve': return <CheckCircle className="w-4 h-4 text-pos-success" />;
-      case 'cancel': return <AlertTriangle className="w-4 h-4 text-pos-danger" />;
-      default: return <Activity className="w-4 h-4" />;
-    }
+  return (
+    <Card className={`hover:shadow-md transition-all ${expanded ? 'ring-2 ring-blue-200' : ''}`}>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between">
+          <div className="flex items-start space-x-3 flex-1">
+            <div className="flex-shrink-0 mt-1">
+              {getStatusIcon(event.status)}
+            </div>
+            
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center space-x-2 mb-1">
+                <Badge variant="outline" className="text-xs">
+                  {event.module}
+                </Badge>
+                <Badge className={`text-xs ${getSeverityColor(event.severity)}`}>
+                  {event.severity}
+                </Badge>
+                {event.riskLevel && event.riskLevel !== 'none' && (
+                  <Badge variant="destructive" className="text-xs">
+                    riesgo: {event.riskLevel}
+                  </Badge>
+                )}
+                <Badge variant="secondary" className="text-xs">
+                  {event.action}
+                </Badge>
+              </div>
+              
+              <p className="text-sm font-medium text-gray-900 mb-1">
+                {event.description}
+              </p>
+              
+              <div className="flex items-center space-x-4 text-xs text-gray-500 mb-2">
+                <span className="flex items-center">
+                  <User className="w-3 h-3 mr-1" />
+                  {event.userName} ({event.userRole})
+                </span>
+                <span className="flex items-center">
+                  <Clock className="w-3 h-3 mr-1" />
+                  {formatTimestamp(event.timestamp)}
+                </span>
+                {event.entityName && (
+                  <span className="flex items-center">
+                    <FileText className="w-3 h-3 mr-1" />
+                    {event.entityName}
+                  </span>
+                )}
+                {event.duration && (
+                  <span className="flex items-center">
+                    <Zap className="w-3 h-3 mr-1" />
+                    {event.duration}ms
+                  </span>
+                )}
+              </div>
+
+              {event.tags && event.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1 mb-2">
+                  {event.tags.slice(0, expanded ? event.tags.length : 3).map((tag, index) => (
+                    <Badge key={index} variant="secondary" className="text-xs px-1 py-0">
+                      #{tag}
+                    </Badge>
+                  ))}
+                  {!expanded && event.tags.length > 3 && (
+                    <Badge variant="secondary" className="text-xs px-1 py-0">
+                      +{event.tags.length - 3}
+                    </Badge>
+                  )}
+                </div>
+              )}
+
+              {/* Detalles expandidos */}
+              {expanded && (
+                <div className="mt-3 space-y-3 border-t pt-3">
+                  {event.metadata && (
+                    <div>
+                      <Label className="text-xs font-semibold text-gray-700">Metadatos:</Label>
+                      <div className="bg-gray-50 p-2 rounded text-xs font-mono">
+                        {JSON.stringify(event.metadata, null, 2)}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {event.changes && event.changes.length > 0 && (
+                    <div>
+                      <Label className="text-xs font-semibold text-gray-700">Cambios:</Label>
+                      <ul className="text-xs space-y-1 mt-1">
+                        {event.changes.map((change, index) => (
+                          <li key={index} className="flex items-center">
+                            <Edit className="w-3 h-3 mr-1 text-blue-500" />
+                            {change}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {event.oldValues && event.newValues && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-xs font-semibold text-red-700">Valores Anteriores:</Label>
+                        <div className="bg-red-50 p-2 rounded text-xs font-mono">
+                          {JSON.stringify(event.oldValues, null, 2)}
+                        </div>
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold text-green-700">Valores Nuevos:</Label>
+                        <div className="bg-green-50 p-2 rounded text-xs font-mono">
+                          {JSON.stringify(event.newValues, null, 2)}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {event.details && (
+                    <div>
+                      <Label className="text-xs font-semibold text-gray-700">Detalles:</Label>
+                      <p className="text-xs text-gray-600 mt-1">{event.details}</p>
+                    </div>
+                  )}
+
+                  <div className="flex space-x-2">
+                    <Button size="sm" variant="outline" onClick={() => onViewDetails(event)}>
+                      <ExternalLink className="w-3 h-3 mr-1" />
+                      Ver Completo
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      onClick={() => navigator.clipboard.writeText(JSON.stringify(event, null, 2))}
+                    >
+                      <Copy className="w-3 h-3 mr-1" />
+                      Copiar JSON
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          
+          <div className="flex space-x-1">
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={() => setExpanded(!expanded)}
+              className="flex-shrink-0"
+            >
+              {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </Button>
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={() => onViewDetails(event)}
+              className="flex-shrink-0"
+            >
+              <Eye className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+// Modal de detalles del evento
+const EventDetailsModal: React.FC<{
+  event: AuditEvent | null;
+  isOpen: boolean;
+  onClose: () => void;
+}> = ({ event, isOpen, onClose }) => {
+  if (!event) return null;
+
+  const formatTimestamp = (timestamp: Date | any) => {
+    const date = timestamp instanceof Date ? timestamp : timestamp?.toDate?.() || new Date();
+    return format(date, 'dd/MM/yyyy HH:mm:ss', { locale: es });
   };
 
-  const getModuleIcon = (module: string) => {
-    switch (module) {
-      case 'products': return <Package className="w-4 h-4" />;
-      case 'sales': return <ShoppingCart className="w-4 h-4" />;
-      case 'customers': return <Users className="w-4 h-4" />;
-      case 'invoices': return <Receipt className="w-4 h-4" />;
-      case 'payments': return <CreditCard className="w-4 h-4" />;
-      case 'inventory': return <Database className="w-4 h-4" />;
-      case 'users': return <User className="w-4 h-4" />;
-      case 'settings': return <Settings className="w-4 h-4" />;
-      case 'cash': return <DollarSign className="w-4 h-4" />;
-      case 'reports': return <FileText className="w-4 h-4" />;
-      default: return <Activity className="w-4 h-4" />;
-    }
-  };
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center space-x-2">
+            <Shield className="w-5 h-5" />
+            <span>Detalles del Evento de Auditoría</span>
+          </DialogTitle>
+          <DialogDescription>
+            ID: {event.id} - {formatTimestamp(event.timestamp)}
+          </DialogDescription>
+        </DialogHeader>
 
-  const getActionLabel = (action: string) => {
-    switch (action) {
-      case 'create': return 'Crear';
-      case 'update': return 'Actualizar';
-      case 'delete': return 'Eliminar';
-      case 'view': return 'Ver';
-      case 'export': return 'Exportar';
-      case 'login': return 'Iniciar Sesión';
-      case 'logout': return 'Cerrar Sesión';
-      case 'approve': return 'Aprobar';
-      case 'cancel': return 'Cancelar';
-      default: return action;
-    }
-  };
+        <div className="space-y-6">
+          {/* Información básica */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label className="font-semibold">Usuario</Label>
+              <p className="text-sm">{event.userName} ({event.userRole})</p>
+              {event.userEmail && <p className="text-xs text-gray-500">{event.userEmail}</p>}
+            </div>
+            <div>
+              <Label className="font-semibold">Módulo</Label>
+              <p className="text-sm">{event.module}</p>
+            </div>
+            <div>
+              <Label className="font-semibold">Acción</Label>
+              <p className="text-sm">{event.action}</p>
+            </div>
+            <div>
+              <Label className="font-semibold">Estado</Label>
+              <Badge variant={event.status === 'success' ? 'default' : 'destructive'}>
+                {event.status}
+              </Badge>
+            </div>
+            <div>
+              <Label className="font-semibold">Severidad</Label>
+              <Badge variant={event.severity === 'critical' ? 'destructive' : 'default'}>
+                {event.severity}
+              </Badge>
+            </div>
+            <div>
+              <Label className="font-semibold">Entidad</Label>
+              <p className="text-sm">{event.entityType}: {event.entityName}</p>
+            </div>
+          </div>
 
-  const getModuleLabel = (module: string) => {
-    switch (module) {
-      case 'products': return 'Productos';
-      case 'sales': return 'Ventas';
-      case 'customers': return 'Clientes';
-      case 'invoices': return 'Facturas';
-      case 'payments': return 'Pagos';
-      case 'inventory': return 'Inventario';
-      case 'users': return 'Usuarios';
-      case 'settings': return 'Configuración';
-      case 'cash': return 'Caja';
-      case 'reports': return 'Reportes';
-      default: return module;
-    }
-  };
+          {/* Descripción */}
+          <div>
+            <Label className="font-semibold">Descripción</Label>
+            <p className="text-sm bg-gray-50 p-3 rounded">{event.description}</p>
+          </div>
 
-  const handleExportAudit = () => {
+          {/* Metadatos técnicos */}
+          <div className="grid grid-cols-2 gap-4">
+            {event.ipAddress && (
+              <div>
+                <Label className="font-semibold">IP Address</Label>
+                <p className="text-sm font-mono">{event.ipAddress}</p>
+              </div>
+            )}
+            {event.deviceInfo && (
+              <div>
+                <Label className="font-semibold">Device Info</Label>
+                <p className="text-sm">{event.deviceInfo}</p>
+              </div>
+            )}
+            {event.sessionId && (
+              <div>
+                <Label className="font-semibold">Session ID</Label>
+                <p className="text-sm font-mono">{event.sessionId}</p>
+              </div>
+            )}
+            {event.duration && (
+              <div>
+                <Label className="font-semibold">Duración</Label>
+                <p className="text-sm">{event.duration} ms</p>
+              </div>
+            )}
+          </div>
+
+          {/* Tags */}
+          {event.tags && event.tags.length > 0 && (
+            <div>
+              <Label className="font-semibold">Tags</Label>
+              <div className="flex flex-wrap gap-1 mt-1">
+                {event.tags.map((tag, index) => (
+                  <Badge key={index} variant="secondary" className="text-xs">
+                    #{tag}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Cambios realizados */}
+          {event.changes && event.changes.length > 0 && (
+            <div>
+              <Label className="font-semibold">Cambios Realizados</Label>
+              <ul className="space-y-1 mt-2">
+                {event.changes.map((change, index) => (
+                  <li key={index} className="flex items-center text-sm">
+                    <Edit className="w-4 h-4 mr-2 text-blue-500" />
+                    {change}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Valores anteriores y nuevos */}
+          {(event.oldValues || event.newValues) && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {event.oldValues && (
+                <div>
+                  <Label className="font-semibold text-red-700">Valores Anteriores</Label>
+                  <div className="bg-red-50 p-3 rounded mt-1">
+                    <pre className="text-xs overflow-x-auto">
+                      {JSON.stringify(event.oldValues, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
+              {event.newValues && (
+                <div>
+                  <Label className="font-semibold text-green-700">Valores Nuevos</Label>
+                  <div className="bg-green-50 p-3 rounded mt-1">
+                    <pre className="text-xs overflow-x-auto">
+                      {JSON.stringify(event.newValues, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Metadata completa */}
+          {event.metadata && (
+            <div>
+              <Label className="font-semibold">Metadata Completa</Label>
+              <div className="bg-gray-100 p-3 rounded mt-1">
+                <pre className="text-xs overflow-x-auto">
+                  {JSON.stringify(event.metadata, null, 2)}
+                </pre>
+              </div>
+            </div>
+          )}
+
+          {/* Acciones */}
+          <div className="flex space-x-2 border-t pt-4">
+            <Button 
+              variant="outline" 
+              onClick={() => navigator.clipboard.writeText(JSON.stringify(event, null, 2))}
+            >
+              <Copy className="w-4 h-4 mr-2" />
+              Copiar JSON
+            </Button>
+            <Button variant="outline">
+              <Share className="w-4 h-4 mr-2" />
+              Compartir
+            </Button>
+            <Button variant="outline">
+              <Download className="w-4 h-4 mr-2" />
+              Exportar
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// Componente principal del módulo de auditoría
+const AuditModule: React.FC = () => {
+  const { toast } = useToast();
+  
+  // Estados principales
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [stats, setStats] = useState<AuditStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<AuditEvent | null>(null);
+  const [showEventDetails, setShowEventDetails] = useState(false);
+
+  // Estados de filtros
+  const [filters, setFilters] = useState<AuditFilters>({
+    limit: 50
+  });
+  const [searchText, setSearchText] = useState('');
+  const [dateFrom, setDateFrom] = useState<Date>();
+  const [dateTo, setDateTo] = useState<Date>();
+
+  // Estados de UI
+  const [activeTab, setActiveTab] = useState('events');
+  const [realTimeEnabled, setRealTimeEnabled] = useState(true);
+
+  // Cargar eventos iniciales
+  const loadEvents = useCallback(async () => {
     try {
-      // Preparar datos de auditoría para exportación
-      const exportData = {
-        generatedAt: new Date().toISOString(),
-        totalLogs: auditLogs.length,
-        reportPeriod: {
-          from: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          to: new Date().toISOString().split('T')[0]
-        },
-        summary: {
-          total: auditLogs.length,
-          critical: auditLogs.filter(log => log.severity === 'critical').length,
-          warning: auditLogs.filter(log => log.severity === 'warning').length,
-          info: auditLogs.filter(log => log.severity === 'info').length
-        },
-        logs: auditLogs.map(log => ({
-          timestamp: log.timestamp,
-          action: log.action,
-          user: log.user,
-          module: log.module,
-          severity: log.severity,
-          details: log.details,
-          ipAddress: log.ipAddress
-        }))
-      };
+      setLoading(true);
+      const eventData = await auditService.getEvents({
+        ...filters,
+        searchText,
+        dateFrom,
+        dateTo
+      });
+      setEvents(eventData);
+    } catch (error) {
+      console.error('Error loading events:', error);
+      toast({
+        title: "Error",
+        description: "No se pudieron cargar los eventos de auditoría",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, searchText, dateFrom, dateTo, toast]);
 
-      // Crear archivo JSON
-      const dataStr = JSON.stringify(exportData, null, 2);
-      const dataBlob = new Blob([dataStr], { type: 'application/json' });
+  // Cargar estadísticas
+  const loadStats = useCallback(async () => {
+    try {
+      const statsData = await auditService.getStats('month');
+      setStats(statsData);
+    } catch (error) {
+      console.error('Error loading stats:', error);
+    }
+  }, []);
+
+  // Efecto inicial
+  useEffect(() => {
+    loadEvents();
+    loadStats();
+  }, [loadEvents, loadStats]);
+
+  // Suscripción a eventos en tiempo real
+  useEffect(() => {
+    if (!realTimeEnabled) return;
+
+    const unsubscribe = auditService.subscribeToEvents(
+      (newEvents) => {
+        setEvents(newEvents);
+        loadStats(); // Actualizar stats también
+      },
+      { limit: filters.limit }
+    );
+
+    return unsubscribe;
+  }, [realTimeEnabled, filters.limit, loadStats]);
+
+  // Generar datos de prueba
+  const handleGenerateData = async () => {
+    try {
+      setGenerating(true);
+      await generateAuditData();
       
-      // Crear enlace de descarga
+      toast({
+        title: "✅ Datos generados",
+        description: "Se han generado más eventos de auditoría con datos realistas",
+      });
+
+      // Recargar datos
+      setTimeout(() => {
+        loadEvents();
+        loadStats();
+      }, 2000);
+      
+    } catch (error) {
+      console.error('Error generating data:', error);
+      toast({
+        title: "Error",
+        description: "Error al generar datos de prueba",
+        variant: "destructive"
+      });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  // Exportar eventos
+  const handleExport = () => {
+    try {
+      const dataStr = JSON.stringify(events, null, 2);
+      const dataBlob = new Blob([dataStr], { type: 'application/json' });
       const url = URL.createObjectURL(dataBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `auditoria-${new Date().toISOString().split('T')[0]}.json`;
+      link.download = `audit-events-${format(new Date(), 'yyyy-MM-dd')}.json`;
       link.click();
-      
-      // Limpiar URL
       URL.revokeObjectURL(url);
-      
+
       toast({
-        title: "✅ Exportación completada",
-        description: "El reporte de auditoría ha sido descargado exitosamente",
+        title: "Exportación completada",
+        description: `Se exportaron ${events.length} eventos`,
       });
     } catch (error) {
       toast({
-        title: "❌ Error en la exportación",
-        description: "No se pudo generar el reporte de auditoría",
+        title: "Error",
+        description: "Error al exportar eventos",
         variant: "destructive"
       });
     }
   };
 
-  const handleViewLogDetail = (log: AuditLog) => {
-    setSelectedLog(log);
-    setShowLogDialog(true);
+  // Aplicar filtros
+  const applyFilters = () => {
+    loadEvents();
   };
 
-  // Estadísticas
-  const totalLogs = auditLogs.length;
-  const todayLogs = auditLogs.filter(log => {
-    const today = new Date();
-    const logDate = new Date(log.timestamp);
-    return logDate.toDateString() === today.toDateString();
-  }).length;
-  const criticalLogs = auditLogs.filter(log => log.severity === 'critical').length;
-  const activeSessions = userSessions.filter(session => session.status === 'active').length;
-  const failedActions = auditLogs.filter(log => log.status === 'failed').length;
+  // Limpiar filtros
+  const clearFilters = () => {
+    setFilters({ limit: 50 });
+    setSearchText('');
+    setDateFrom(undefined);
+    setDateTo(undefined);
+  };
 
   return (
-    <div className="space-y-6 p-6 animate-slide-up">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Auditoría y Trazabilidad</h2>
-          <p className="text-muted-foreground">
-            Registro completo de cambios y actividades del sistema
+          <h1 className="text-3xl font-bold flex items-center">
+            <Shield className="w-8 h-8 mr-3 text-blue-600" />
+            Auditoría del Sistema
+          </h1>
+          <p className="text-gray-600 mt-1">
+            Monitoreo completo de actividades y eventos del sistema
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" className="glass" onClick={handleExportAudit}>
-            <Download className="h-4 w-4 mr-2" />
-            Exportar
+
+        <div className="flex space-x-2">
+          <Button
+            variant="outline"
+            onClick={() => setRealTimeEnabled(!realTimeEnabled)}
+            className={realTimeEnabled ? 'bg-green-50 border-green-200' : ''}
+          >
+            <Activity className={`w-4 h-4 mr-2 ${realTimeEnabled ? 'text-green-600' : ''}`} />
+            {realTimeEnabled ? 'En Tiempo Real' : 'Tiempo Real Off'}
           </Button>
-          <Button variant="outline" className="glass">
-            <RefreshCw className="h-4 w-4 mr-2" />
+          
+          <Button variant="outline" onClick={loadEvents} disabled={loading}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Actualizar
+          </Button>
+
+          <Button 
+            variant="outline" 
+            onClick={handleGenerateData}
+            disabled={generating}
+          >
+            {generating ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Database className="w-4 h-4 mr-2" />
+            )}
+            {generating ? 'Generando...' : 'Generar Datos'}
           </Button>
         </div>
       </div>
 
       {/* Estadísticas */}
-      <div className="grid gap-4 md:grid-cols-5">
-        <Card className="glass">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total de Registros</CardTitle>
-            <BookOpen className="h-4 w-4 text-pos-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-pos-primary">{totalLogs}</div>
-            <p className="text-xs text-muted-foreground">
-              Eventos registrados
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card className="glass">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Actividad Hoy</CardTitle>
-            <Activity className="h-4 w-4 text-pos-success" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-pos-success">{todayLogs}</div>
-            <p className="text-xs text-muted-foreground">
-              Eventos del día
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card className="glass">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Eventos Críticos</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-pos-danger" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-pos-danger">{criticalLogs}</div>
-            <p className="text-xs text-muted-foreground">
-              Requieren atención
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card className="glass">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Sesiones Activas</CardTitle>
-            <UserCheck className="h-4 w-4 text-pos-info" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-pos-info">{activeSessions}</div>
-            <p className="text-xs text-muted-foreground">
-              Usuarios conectados
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card className="glass">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Acciones Fallidas</CardTitle>
-            <AlertCircle className="h-4 w-4 text-pos-warning" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-pos-warning">{failedActions}</div>
-            <p className="text-xs text-muted-foreground">
-              Errores detectados
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      {stats && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatsCard
+            title="Total Eventos"
+            value={stats.totalEvents.toLocaleString()}
+            icon={<Activity className="w-5 h-5" />}
+            description="Eventos registrados"
+            color="default"
+          />
+          <StatsCard
+            title="Eventos Hoy"
+            value={stats.todayEvents}
+            icon={<Clock className="w-5 h-5" />}
+            description="Actividad de hoy"
+            color="success"
+          />
+          <StatsCard
+            title="Eventos Críticos"
+            value={stats.criticalEvents}
+            icon={<AlertTriangle className="w-5 h-5" />}
+            description="Requieren atención"
+            color="error"
+          />
+          <StatsCard
+            title="Score Cumplimiento"
+            value={`${Math.round(stats.complianceScore)}%`}
+            icon={<Shield className="w-5 h-5" />}
+            description="Nivel de cumplimiento"
+            color={stats.complianceScore > 80 ? "success" : stats.complianceScore > 60 ? "warning" : "error"}
+          />
+        </div>
+      )}
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="glass">
-          <TabsTrigger value="logs">Registro de Auditoría</TabsTrigger>
-          <TabsTrigger value="sessions">Sesiones de Usuario</TabsTrigger>
-          <TabsTrigger value="system">Eventos del Sistema</TabsTrigger>
-          <TabsTrigger value="analytics">Análisis</TabsTrigger>
+      {/* Tabs principales */}
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="events" className="flex items-center">
+            <History className="w-4 h-4 mr-2" />
+            Eventos ({events.length})
+          </TabsTrigger>
+          <TabsTrigger value="analytics" className="flex items-center">
+            <BarChart3 className="w-4 h-4 mr-2" />
+            Analytics
+          </TabsTrigger>
+          <TabsTrigger value="security" className="flex items-center">
+            <Lock className="w-4 h-4 mr-2" />
+            Seguridad
+          </TabsTrigger>
+          <TabsTrigger value="reports" className="flex items-center">
+            <FileText className="w-4 h-4 mr-2" />
+            Reportes
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="logs" className="space-y-4">
+        {/* Tab de Eventos */}
+        <TabsContent value="events" className="space-y-4">
           {/* Filtros */}
-          <Card className="glass">
-            <CardContent className="p-6">
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10 glass"
-                  />
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Filter className="w-5 h-5 mr-2" />
+                Filtros de Búsqueda
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <Label>Búsqueda</Label>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                    <Input
+                      placeholder="Buscar eventos..."
+                      value={searchText}
+                      onChange={(e) => setSearchText(e.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
                 </div>
-                
-                <Select value={selectedModule} onValueChange={setSelectedModule}>
-                  <SelectTrigger className="glass">
-                    <SelectValue placeholder="Módulo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todos">Todos los módulos</SelectItem>
-                    <SelectItem value="products">Productos</SelectItem>
-                    <SelectItem value="sales">Ventas</SelectItem>
-                    <SelectItem value="customers">Clientes</SelectItem>
-                    <SelectItem value="invoices">Facturas</SelectItem>
-                    <SelectItem value="inventory">Inventario</SelectItem>
-                    <SelectItem value="cash">Caja</SelectItem>
-                    <SelectItem value="users">Usuarios</SelectItem>
-                    <SelectItem value="settings">Configuración</SelectItem>
-                  </SelectContent>
-                </Select>
-                
-                <Select value={selectedAction} onValueChange={setSelectedAction}>
-                  <SelectTrigger className="glass">
-                    <SelectValue placeholder="Acción" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todas">Todas las acciones</SelectItem>
-                    <SelectItem value="create">Crear</SelectItem>
-                    <SelectItem value="update">Actualizar</SelectItem>
-                    <SelectItem value="delete">Eliminar</SelectItem>
-                    <SelectItem value="view">Ver</SelectItem>
-                    <SelectItem value="export">Exportar</SelectItem>
-                  </SelectContent>
-                </Select>
-                
-                <Select value={selectedSeverity} onValueChange={setSelectedSeverity}>
-                  <SelectTrigger className="glass">
-                    <SelectValue placeholder="Severidad" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todas">Todas</SelectItem>
-                    <SelectItem value="low">Baja</SelectItem>
-                    <SelectItem value="medium">Media</SelectItem>
-                    <SelectItem value="high">Alta</SelectItem>
-                    <SelectItem value="critical">Crítica</SelectItem>
-                  </SelectContent>
-                </Select>
-                
-                <Select value={selectedUser} onValueChange={setSelectedUser}>
-                  <SelectTrigger className="glass">
-                    <SelectValue placeholder="Usuario" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todos">Todos los usuarios</SelectItem>
-                    <SelectItem value="USR-001">María González</SelectItem>
-                    <SelectItem value="USR-002">Carlos Ruiz</SelectItem>
-                    <SelectItem value="USR-003">Ana Martínez</SelectItem>
-                  </SelectContent>
-                </Select>
-                
-                <Select value={dateRange} onValueChange={setDateRange}>
-                  <SelectTrigger className="glass">
-                    <SelectValue placeholder="Período" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="hoy">Hoy</SelectItem>
-                    <SelectItem value="semana">Última semana</SelectItem>
-                    <SelectItem value="mes">Último mes</SelectItem>
-                    <SelectItem value="todos">Todos</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
 
-          {/* Lista de Logs */}
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle>Registro de Eventos ({filteredLogs.length})</CardTitle>
-              <CardDescription>
-                Historial detallado de todas las actividades del sistema
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {filteredLogs.map((log) => (
-                  <div key={log.id} className="flex items-start justify-between p-4 glass rounded-lg hover:shadow-elevated transition-all duration-200">
-                    <div className="flex items-start space-x-4 flex-1">
-                      <div className="flex items-center space-x-2">
-                        {getModuleIcon(log.module)}
-                        {getActionIcon(log.action)}
-                      </div>
-                      <div className="space-y-2 flex-1">
-                        <div className="flex items-center space-x-2">
-                          <h4 className="font-medium">{log.description}</h4>
-                          <Badge variant={getSeverityBadge(log.severity)} className="capitalize">
-                            {log.severity === 'low' ? 'Baja' : 
-                             log.severity === 'medium' ? 'Media' : 
-                             log.severity === 'high' ? 'Alta' : 'Crítica'}
-                          </Badge>
-                          <Badge variant="outline" className="text-xs">
-                            {getModuleLabel(log.module)}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {log.entityType}: {log.entityName}
-                        </p>
-                        <div className="flex items-center text-xs text-muted-foreground space-x-4">
-                          <span className="flex items-center">
-                            <User className="w-3 h-3 mr-1" />
-                            {log.userName} ({log.userRole})
-                          </span>
-                          <span className="flex items-center">
-                            <Clock className="w-3 h-3 mr-1" />
-                            {log.timestamp.toLocaleString()}
-                          </span>
-                          <span className="flex items-center">
-                            <Building className="w-3 h-3 mr-1" />
-                            {log.ipAddress}
-                          </span>
-                        </div>
-                        {log.changes && log.changes.length > 0 && (
-                          <div className="text-xs text-pos-warning">
-                            Cambios: {log.changes.join(", ")}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Badge variant={log.status === 'success' ? 'default' : 'destructive'} className="text-xs">
-                        {log.status === 'success' ? 'Exitoso' : 'Fallido'}
-                      </Badge>
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className="glass"
-                        onClick={() => handleViewLogDetail(log)}
-                      >
-                        <Eye className="w-3 h-3 mr-2" />
-                        Ver
+                <div>
+                  <Label>Módulo</Label>
+                  <Select
+                    value={filters.module || ''}
+                    onValueChange={(value) => setFilters(prev => ({ ...prev, module: value || undefined }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Todos los módulos" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">Todos los módulos</SelectItem>
+                      <SelectItem value="ventas">Ventas</SelectItem>
+                      <SelectItem value="inventario">Inventario</SelectItem>
+                      <SelectItem value="usuarios">Usuarios</SelectItem>
+                      <SelectItem value="sistema">Sistema</SelectItem>
+                      <SelectItem value="promociones">Promociones</SelectItem>
+                      <SelectItem value="reportes">Reportes</SelectItem>
+                      <SelectItem value="security">Seguridad</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label>Severidad</Label>
+                  <Select
+                    value={filters.severity || ''}
+                    onValueChange={(value) => setFilters(prev => ({ ...prev, severity: value || undefined }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Todas las severidades" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">Todas las severidades</SelectItem>
+                      <SelectItem value="low">Baja</SelectItem>
+                      <SelectItem value="medium">Media</SelectItem>
+                      <SelectItem value="high">Alta</SelectItem>
+                      <SelectItem value="critical">Crítica</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label>Estado</Label>
+                  <Select
+                    value={filters.status || ''}
+                    onValueChange={(value) => setFilters(prev => ({ ...prev, status: value || undefined }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Todos los estados" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">Todos los estados</SelectItem>
+                      <SelectItem value="success">Éxito</SelectItem>
+                      <SelectItem value="error">Error</SelectItem>
+                      <SelectItem value="warning">Advertencia</SelectItem>
+                      <SelectItem value="info">Información</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-4 mt-4">
+                <div className="flex items-center space-x-2">
+                  <Label>Desde:</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {dateFrom ? format(dateFrom, 'dd/MM/yyyy', { locale: es }) : 'Seleccionar'}
                       </Button>
-                    </div>
-                  </div>
-                ))}
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <Calendar
+                        mode="single"
+                        selected={dateFrom}
+                        onSelect={setDateFrom}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <Label>Hasta:</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {dateTo ? format(dateTo, 'dd/MM/yyyy', { locale: es }) : 'Seleccionar'}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <Calendar
+                        mode="single"
+                        selected={dateTo}
+                        onSelect={setDateTo}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+
+                <Button onClick={applyFilters} disabled={loading}>
+                  <Search className="w-4 h-4 mr-2" />
+                  Buscar
+                </Button>
+
+                <Button variant="outline" onClick={clearFilters}>
+                  <RotateCcw className="w-4 h-4 mr-2" />
+                  Limpiar
+                </Button>
+
+                <Button variant="outline" onClick={handleExport}>
+                  <Download className="w-4 h-4 mr-2" />
+                  Exportar
+                </Button>
               </div>
             </CardContent>
           </Card>
-        </TabsContent>
 
-        <TabsContent value="sessions" className="space-y-4">
-          <Card className="glass">
+          {/* Lista de eventos */}
+          <Card>
             <CardHeader>
-              <CardTitle>Sesiones de Usuario</CardTitle>
-              <CardDescription>
-                Actividad y estado de las sesiones de usuario
-              </CardDescription>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center">
+                  <History className="w-5 h-5 mr-2" />
+                  Eventos de Auditoría
+                  <Badge variant="secondary" className="ml-2">
+                    {events.length} registros
+                  </Badge>
+                </CardTitle>
+                {realTimeEnabled && (
+                  <div className="flex items-center text-sm text-green-600">
+                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-2"></div>
+                    En vivo
+                  </div>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {userSessions.map((session) => (
-                  <div key={session.id} className="flex items-center justify-between p-4 glass rounded-lg">
-                    <div className="space-y-2">
-                      <div className="flex items-center space-x-2">
-                        <h4 className="font-medium">{session.userName}</h4>
-                        <Badge variant={session.status === 'active' ? 'default' : 'secondary'}>
-                          {session.status === 'active' ? 'Activa' : 
-                           session.status === 'expired' ? 'Expirada' : 'Cerrada'}
-                        </Badge>
-                        {session.status === 'active' && (
-                          <div className="flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-pos-success opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-pos-success"></span>
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center text-sm text-muted-foreground space-x-4">
-                        <span>Inicio: {session.startTime.toLocaleString()}</span>
-                        {session.endTime && (
-                          <span>Fin: {session.endTime.toLocaleString()}</span>
-                        )}
-                        <span>IP: {session.ipAddress}</span>
-                        {session.location && <span>Ubicación: {session.location}</span>}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {session.deviceInfo}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm font-medium">{session.actionsCount} acciones</div>
-                      <div className="text-xs text-muted-foreground">
-                        Última actividad: {session.lastActivity.toLocaleTimeString()}
-                      </div>
-                    </div>
+              {loading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+                  <span className="ml-3 text-gray-600">Cargando eventos...</span>
+                </div>
+              ) : events.length === 0 ? (
+                <div className="text-center py-12">
+                  <Database className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-gray-900 mb-2">No hay eventos</h3>
+                  <p className="text-gray-600 mb-4">
+                    No se encontraron eventos de auditoría con los filtros aplicados.
+                  </p>
+                  <Button onClick={handleGenerateData} disabled={generating}>
+                    {generating ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Play className="w-4 h-4 mr-2" />
+                    )}
+                    Generar Eventos de Prueba
+                  </Button>
+                </div>
+              ) : (
+                <ScrollArea className="h-[600px]">
+                  <div className="space-y-3">
+                    {events.map((event) => (
+                      <AuditEventItem
+                        key={event.id}
+                        event={event}
+                        onViewDetails={(event) => {
+                          setSelectedEvent(event);
+                          setShowEventDetails(true);
+                        }}
+                      />
+                    ))}
                   </div>
-                ))}
-              </div>
+                </ScrollArea>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        <TabsContent value="system" className="space-y-4">
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle>Eventos del Sistema</CardTitle>
-              <CardDescription>
-                Registros de eventos técnicos y del sistema
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {systemEvents.map((event) => (
-                  <div key={event.id} className="flex items-start justify-between p-4 glass rounded-lg">
-                    <div className="space-y-2 flex-1">
-                      <div className="flex items-center space-x-2">
-                        <h4 className="font-medium">{event.message}</h4>
-                        <Badge variant={
-                          event.severity === 'info' ? 'default' :
-                          event.severity === 'warning' ? 'secondary' :
-                          event.severity === 'error' ? 'destructive' : 'destructive'
-                        }>
-                          {event.severity === 'info' ? 'Info' :
-                           event.severity === 'warning' ? 'Advertencia' :
-                           event.severity === 'error' ? 'Error' : 'Crítico'}
-                        </Badge>
-                        <Badge variant="outline" className="text-xs capitalize">
-                          {event.type.replace('_', ' ')}
-                        </Badge>
-                      </div>
-                      {event.details && (
-                        <p className="text-sm text-muted-foreground">{event.details}</p>
-                      )}
-                      <div className="flex items-center text-xs text-muted-foreground space-x-4">
-                        <span className="flex items-center">
-                          <Clock className="w-3 h-3 mr-1" />
-                          {event.timestamp.toLocaleString()}
-                        </span>
-                        <span>Módulos: {event.affectedModules.join(", ")}</span>
-                        {event.resolvedBy && (
-                          <span>Resuelto por: {event.resolvedBy}</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center">
-                      {event.resolved ? (
-                        <CheckCircle className="w-5 h-5 text-pos-success" />
-                      ) : (
-                        <AlertTriangle className="w-5 h-5 text-pos-warning" />
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
+        {/* Tab de Analytics */}
         <TabsContent value="analytics" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card className="glass">
+          {stats && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <BarChart3 className="w-5 h-5 mr-2" />
+                    Usuarios Más Activos
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {stats.topUsers.map((user, index) => (
+                      <div key={user.userId} className="flex items-center justify-between">
+                        <div className="flex items-center space-x-3">
+                          <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                            <span className="text-sm font-bold text-blue-600">{index + 1}</span>
+                          </div>
+                          <div>
+                            <p className="font-medium">{user.userName}</p>
+                            <p className="text-sm text-gray-500">{user.eventCount} eventos</p>
+                          </div>
+                        </div>
+                        <Badge variant="outline">{user.eventCount}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <PieChart className="w-5 h-5 mr-2" />
+                    Actividad por Módulo
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {stats.moduleStats.map((module, index) => (
+                      <div key={module.module} className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-sm font-medium">{module.module}</span>
+                          <span className="text-sm text-gray-500">{module.eventCount} eventos</span>
+                        </div>
+                        <Progress 
+                          value={(module.eventCount / stats.totalEvents) * 100} 
+                          className="h-2"
+                        />
+                        <div className="flex justify-between text-xs text-gray-500">
+                          <span>{((module.eventCount / stats.totalEvents) * 100).toFixed(1)}%</span>
+                          <span>Error: {(module.errorRate * 100).toFixed(1)}%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <TrendingUp className="w-5 h-5 mr-2" />
+                    Tendencia Diaria
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    {stats.recentTrends.dailyEvents.map((count, index) => {
+                      const date = new Date();
+                      date.setDate(date.getDate() - (6 - index));
+                      return (
+                        <div key={index} className="flex items-center justify-between">
+                          <span className="text-sm">
+                            {format(date, 'dd/MM', { locale: es })}
+                          </span>
+                          <div className="flex items-center space-x-2">
+                            <div 
+                              className="bg-blue-200 h-4 rounded"
+                              style={{ width: `${Math.max(count / Math.max(...stats.recentTrends.dailyEvents) * 100, 5)}px` }}
+                            />
+                            <span className="text-sm w-8 text-right">{count}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Shield className="w-5 h-5 mr-2" />
+                    Métricas de Cumplimiento
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-sm font-medium">Score de Cumplimiento</span>
+                      <span className="text-sm text-gray-500">{Math.round(stats.complianceScore)}%</span>
+                    </div>
+                    <Progress value={stats.complianceScore} className="h-3" />
+                  </div>
+                  
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-sm font-medium">Score de Riesgo</span>
+                      <span className="text-sm text-gray-500">{Math.round(stats.riskScore)}%</span>
+                    </div>
+                    <Progress value={stats.riskScore} className="h-3" />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4 pt-2">
+                    <div className="text-center">
+                      <p className="text-2xl font-bold text-green-600">{stats.totalEvents - stats.errorEvents}</p>
+                      <p className="text-xs text-gray-600">Eventos Exitosos</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-2xl font-bold text-red-600">{stats.errorEvents}</p>
+                      <p className="text-xs text-gray-600">Eventos con Error</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Tab de Seguridad */}
+        <TabsContent value="security" className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card>
               <CardHeader>
-                <CardTitle>Actividad por Módulo</CardTitle>
+                <CardTitle className="flex items-center text-red-600">
+                  <AlertTriangle className="w-5 h-5 mr-2" />
+                  Eventos Críticos Recientes
+                </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  {['products', 'sales', 'inventory', 'cash', 'customers'].map((module) => {
-                    const moduleCount = auditLogs.filter(log => log.module === module).length;
-                    const percentage = totalLogs > 0 ? (moduleCount / totalLogs) * 100 : 0;
-                    
-                    return (
-                      <div key={module} className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="flex items-center">
-                            {getModuleIcon(module)}
-                            <span className="ml-2">{getModuleLabel(module)}</span>
-                          </span>
-                          <span className="font-medium">{moduleCount} eventos</span>
+                <ScrollArea className="h-[300px]">
+                  <div className="space-y-2">
+                    {events
+                      .filter(e => e.severity === 'critical' || e.status === 'error')
+                      .slice(0, 10)
+                      .map((event) => (
+                        <div key={event.id} className="p-3 border border-red-200 rounded bg-red-50">
+                          <div className="flex items-start space-x-2">
+                            <XCircle className="w-4 h-4 text-red-500 mt-0.5" />
+                            <div className="flex-1">
+                              <p className="text-sm font-medium">{event.description}</p>
+                              <p className="text-xs text-gray-600">
+                                {event.userName} - {format(
+                                  event.timestamp instanceof Date ? event.timestamp : event.timestamp?.toDate?.() || new Date(),
+                                  'dd/MM HH:mm',
+                                  { locale: es }
+                                )}
+                              </p>
+                            </div>
+                          </div>
                         </div>
-                        <div className="w-full bg-muted rounded-full h-2">
-                          <div 
-                            className="bg-pos-primary h-2 rounded-full transition-all w-1/2"
-                          />
+                      ))}
+                  </div>
+                </ScrollArea>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center text-green-600">
+                  <UserCheck className="w-5 h-5 mr-2" />
+                  Actividad de Usuarios
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {events
+                    .filter(e => e.module === 'usuarios' || e.module === 'security')
+                    .slice(0, 8)
+                    .map((event) => (
+                      <div key={event.id} className="flex items-center space-x-3 p-2 hover:bg-gray-50 rounded">
+                        <div className={`w-2 h-2 rounded-full ${
+                          event.status === 'success' ? 'bg-green-500' : 
+                          event.status === 'error' ? 'bg-red-500' : 'bg-yellow-500'
+                        }`} />
+                        <div className="flex-1">
+                          <p className="text-sm">{event.description}</p>
+                          <p className="text-xs text-gray-500">{event.userName}</p>
                         </div>
-                        <div className="text-xs text-muted-foreground text-right">
-                          {percentage.toFixed(1)}%
-                        </div>
+                        <Badge variant="outline" className="text-xs">
+                          {event.action}
+                        </Badge>
                       </div>
-                    );
-                  })}
+                    ))}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Tab de Reportes */}
+        <TabsContent value="reports" className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <FileText className="w-5 h-5 mr-2" />
+                  Exportar Datos
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Button onClick={handleExport} className="w-full">
+                  <Download className="w-4 h-4 mr-2" />
+                  Exportar JSON
+                </Button>
+                <Button variant="outline" className="w-full" disabled>
+                  <FileText className="w-4 h-4 mr-2" />
+                  Exportar PDF
+                </Button>
+                <Button variant="outline" className="w-full" disabled>
+                  <FileText className="w-4 h-4 mr-2" />
+                  Exportar Excel
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <BarChart3 className="w-5 h-5 mr-2" />
+                  Reportes Automáticos
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-sm">Reporte Diario</p>
+                  <div className="flex items-center space-x-2">
+                    <CheckCircle className="w-4 h-4 text-green-500" />
+                    <span className="text-sm text-gray-600">Último: Hoy 06:00</span>
+                  </div>
+                </div>
+                <Separator />
+                <div className="space-y-2">
+                  <p className="text-sm">Reporte Semanal</p>
+                  <div className="flex items-center space-x-2">
+                    <CheckCircle className="w-4 h-4 text-green-500" />
+                    <span className="text-sm text-gray-600">Último: Lunes 06:00</span>
+                  </div>
+                </div>
+                <Separator />
+                <div className="space-y-2">
+                  <p className="text-sm">Reporte Mensual</p>
+                  <div className="flex items-center space-x-2">
+                    <Clock className="w-4 h-4 text-yellow-500" />
+                    <span className="text-sm text-gray-600">Próximo: 01/11</span>
+                  </div>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="glass">
+            <Card>
               <CardHeader>
-                <CardTitle>Acciones más Frecuentes</CardTitle>
+                <CardTitle className="flex items-center">
+                  <Settings className="w-5 h-5 mr-2" />
+                  Configuración
+                </CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {['create', 'update', 'view', 'delete', 'export'].map((action) => {
-                    const actionCount = auditLogs.filter(log => log.action === action).length;
-                    const percentage = totalLogs > 0 ? (actionCount / totalLogs) * 100 : 0;
-                    
-                    return (
-                      <div key={action} className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="flex items-center">
-                            {getActionIcon(action)}
-                            <span className="ml-2">{getActionLabel(action)}</span>
-                          </span>
-                          <span className="font-medium">{actionCount} veces</span>
-                        </div>
-                        <div className="w-full bg-muted rounded-full h-2">
-                          <div 
-                            className="bg-pos-success h-2 rounded-full transition-all w-1/3"
-                          />
-                        </div>
-                        <div className="text-xs text-muted-foreground text-right">
-                          {percentage.toFixed(1)}%
-                        </div>
-                      </div>
-                    );
-                  })}
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium">Retención de Datos</Label>
+                  <Select defaultValue="90">
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="30">30 días</SelectItem>
+                      <SelectItem value="90">90 días</SelectItem>
+                      <SelectItem value="180">180 días</SelectItem>
+                      <SelectItem value="365">1 año</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium">Nivel de Log</Label>
+                  <Select defaultValue="info">
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="debug">Debug</SelectItem>
+                      <SelectItem value="info">Info</SelectItem>
+                      <SelectItem value="warn">Warning</SelectItem>
+                      <SelectItem value="error">Error</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button variant="outline" className="w-full">
+                  <Save className="w-4 h-4 mr-2" />
+                  Guardar Configuración
+                </Button>
               </CardContent>
             </Card>
           </div>
         </TabsContent>
       </Tabs>
 
-      {/* Dialog de Detalle del Log */}
-      <Dialog open={showLogDialog} onOpenChange={setShowLogDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Detalle del Evento de Auditoría</DialogTitle>
-            <DialogDescription>
-              Información completa del evento registrado
-            </DialogDescription>
-          </DialogHeader>
-          
-          {selectedLog && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">ID del Evento</Label>
-                  <p className="text-sm text-muted-foreground">{selectedLog.id}</p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Fecha y Hora</Label>
-                  <p className="text-sm text-muted-foreground">{selectedLog.timestamp.toLocaleString()}</p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Usuario</Label>
-                  <p className="text-sm text-muted-foreground">{selectedLog.userName} ({selectedLog.userRole})</p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Acción</Label>
-                  <div className="flex items-center space-x-2">
-                    {getActionIcon(selectedLog.action)}
-                    <span className="text-sm">{getActionLabel(selectedLog.action)}</span>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Módulo</Label>
-                  <div className="flex items-center space-x-2">
-                    {getModuleIcon(selectedLog.module)}
-                    <span className="text-sm">{getModuleLabel(selectedLog.module)}</span>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Severidad</Label>
-                  <Badge variant={getSeverityBadge(selectedLog.severity)}>
-                    {selectedLog.severity === 'low' ? 'Baja' : 
-                     selectedLog.severity === 'medium' ? 'Media' : 
-                     selectedLog.severity === 'high' ? 'Alta' : 'Crítica'}
-                  </Badge>
-                </div>
-              </div>
-              
-              <Separator />
-              
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Descripción</Label>
-                  <p className="text-sm text-muted-foreground">{selectedLog.description}</p>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Entidad Afectada</Label>
-                  <p className="text-sm text-muted-foreground">
-                    {selectedLog.entityType}: {selectedLog.entityName} (ID: {selectedLog.entityId})
-                  </p>
-                </div>
-                
-                {selectedLog.oldValues && (
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Valores Anteriores</Label>
-                    <div className="p-3 glass rounded-lg">
-                      <pre className="text-xs text-muted-foreground">
-                        {JSON.stringify(selectedLog.oldValues, null, 2)}
-                      </pre>
-                    </div>
-                  </div>
-                )}
-                
-                {selectedLog.newValues && (
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Valores Nuevos</Label>
-                    <div className="p-3 glass rounded-lg">
-                      <pre className="text-xs text-muted-foreground">
-                        {JSON.stringify(selectedLog.newValues, null, 2)}
-                      </pre>
-                    </div>
-                  </div>
-                )}
-                
-                {selectedLog.changes && selectedLog.changes.length > 0 && (
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Cambios Realizados</Label>
-                    <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1">
-                      {selectedLog.changes.map((change, index) => (
-                        <li key={index}>{change}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                
-                {selectedLog.notes && (
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium">Notas</Label>
-                    <p className="text-sm text-muted-foreground">{selectedLog.notes}</p>
-                  </div>
-                )}
-              </div>
-              
-              <Separator />
-              
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Dirección IP</Label>
-                  <p className="text-sm text-muted-foreground">{selectedLog.ipAddress}</p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Información del Dispositivo</Label>
-                  <p className="text-sm text-muted-foreground">{selectedLog.deviceInfo}</p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">ID de Sesión</Label>
-                  <p className="text-sm text-muted-foreground">{selectedLog.sessionId}</p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium">Estado</Label>
-                  <Badge variant={selectedLog.status === 'success' ? 'default' : 'destructive'}>
-                    {selectedLog.status === 'success' ? 'Exitoso' : 'Fallido'}
-                  </Badge>
-                </div>
-              </div>
-            </div>
-          )}
-          
-          <div className="flex justify-end space-x-2 pt-4">
-            <Button variant="outline" onClick={() => setShowLogDialog(false)} className="glass">
-              Cerrar
-            </Button>
-            <Button className="gradient-primary">
-              <Download className="w-4 h-4 mr-2" />
-              Exportar Evento
-            </Button>
+      {/* Modal de detalles del evento */}
+      <EventDetailsModal
+        event={selectedEvent}
+        isOpen={showEventDetails}
+        onClose={() => {
+          setShowEventDetails(false);
+          setSelectedEvent(null);
+        }}
+      />
+
+      {/* Indicator de estado en tiempo real */}
+      {realTimeEnabled && (
+        <div className="fixed bottom-4 right-4 bg-green-100 border border-green-200 rounded-lg p-3">
+          <div className="flex items-center space-x-2">
+            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+            <span className="text-sm text-green-800 font-medium">Auditoría en tiempo real activa</span>
           </div>
-        </DialogContent>
-      </Dialog>
+        </div>
+      )}
     </div>
   );
-}
+};
+
+export default AuditModule;

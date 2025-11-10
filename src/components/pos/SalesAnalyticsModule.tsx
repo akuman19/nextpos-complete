@@ -52,9 +52,18 @@ export default function SalesAnalyticsModule({ className }: SalesAnalyticsProps)
     yearly: TemporalComparison[];
   }>({ daily: [], weekly: [], monthly: [], yearly: [] });
   const [isLoading, setIsLoading] = useState(true);
+  const [syncStatus, setSyncStatus] = useState<{
+    lastSync: Date | null;
+    salesCount: number;
+    isLoading: boolean;
+  }>({ lastSync: null, salesCount: 0, isLoading: false });
 
   useEffect(() => {
     loadAnalyticsData();
+    
+    // Actualizar estado de sincronización
+    const status = salesAnalyticsService.getSyncStatus();
+    setSyncStatus(status);
   }, []);
 
   const loadAnalyticsData = async () => {
@@ -64,13 +73,22 @@ export default function SalesAnalyticsModule({ className }: SalesAnalyticsProps)
       setForecastData(salesAnalyticsService.forecastMovingAverage(30, 7));
       
       // Cargar análisis ABC
-      setAbcAnalysis(salesAnalyticsService.getProductABCAnalysis());
+      const abc = salesAnalyticsService.getProductABCAnalysis();
+      setAbcAnalysis(abc);
+      
+      // Guardar análisis ABC en Firebase
+      await salesAnalyticsService.saveABCAnalysisToFirebase(abc);
       
       // Cargar métricas de empleados
       setEmployeeMetrics(salesAnalyticsService.getEmployeeMetrics());
       
       // Cargar comparaciones temporales
       setTemporalComparisons(salesAnalyticsService.getTemporalComparisons());
+      
+      // Actualizar estado de sincronización
+      const status = salesAnalyticsService.getSyncStatus();
+      setSyncStatus(status);
+      
     } catch (error) {
       console.error('Error loading analytics data:', error);
     } finally {
@@ -78,20 +96,44 @@ export default function SalesAnalyticsModule({ className }: SalesAnalyticsProps)
     }
   };
 
-  const handleForecastMethodChange = (method: 'movingAverage' | 'linearRegression' | 'seasonal') => {
+  const handleRefreshData = async () => {
+    setIsLoading(true);
+    try {
+      // Refrescar datos desde Firebase
+      await salesAnalyticsService.refreshData();
+      
+      // Recargar análisis
+      await loadAnalyticsData();
+      
+      console.log('✅ Datos actualizados desde Firebase');
+    } catch (error) {
+      console.error('Error al refrescar datos:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleForecastMethodChange = async (method: 'movingAverage' | 'linearRegression' | 'seasonal') => {
     setForecastMethod(method);
+    
+    let forecast: ForecastData[] = [];
     
     switch (method) {
       case 'movingAverage':
-        setForecastData(salesAnalyticsService.forecastMovingAverage(30, 7));
+        forecast = salesAnalyticsService.forecastMovingAverage(30, 7);
         break;
       case 'linearRegression':
-        setForecastData(salesAnalyticsService.forecastLinearRegression(7));
+        forecast = salesAnalyticsService.forecastLinearRegression(7);
         break;
       case 'seasonal':
-        setForecastData(salesAnalyticsService.forecastSeasonal(30));
+        forecast = salesAnalyticsService.forecastSeasonal(30);
         break;
     }
+    
+    setForecastData(forecast);
+    
+    // Guardar forecast en Firebase
+    await salesAnalyticsService.saveForecastToFirebase(forecast, method);
   };
 
   const formatCurrency = (amount: number) => {
@@ -156,11 +198,25 @@ export default function SalesAnalyticsModule({ className }: SalesAnalyticsProps)
           <p className="text-gray-600 mt-1">
             Forecasting, análisis ABC, métricas de empleados y comparativas temporales
           </p>
+          {syncStatus.lastSync && (
+            <p className="text-sm text-gray-500 mt-1">
+              📊 {syncStatus.salesCount} ventas analizadas • 
+              Última actualización: {syncStatus.lastSync.toLocaleString('es-ES')}
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
-          <Button onClick={loadAnalyticsData} variant="outline">
+          <Button 
+            onClick={handleRefreshData} 
+            variant="outline"
+            disabled={syncStatus.isLoading || isLoading}
+          >
+            <Activity className={`w-4 h-4 mr-2 ${syncStatus.isLoading ? 'animate-spin' : ''}`} />
+            {syncStatus.isLoading ? 'Sincronizando...' : 'Actualizar desde Firebase'}
+          </Button>
+          <Button onClick={loadAnalyticsData} variant="outline" disabled={isLoading}>
             <Activity className="w-4 h-4 mr-2" />
-            Actualizar Datos
+            Recalcular
           </Button>
         </div>
       </div>

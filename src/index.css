@@ -4,6 +4,46 @@
 
 /* POS Sistema Futurista - Design System */
 
+/* Desactivar selección de texto y comportamientos de navegador */
+* {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Permitir selección solo en inputs y textareas */
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
+/* Aplicación nativa - desactivar comportamientos de navegador */
+body {
+  cursor: default;
+  -webkit-app-region: no-drag;
+  overflow-x: hidden; /* Solo ocultar scroll horizontal */
+  overflow-y: auto;   /* Permitir scroll vertical */
+}
+
+/* Desactivar arrastrar imágenes */
+img {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+/* Links se comportan como botones */
+a {
+  -webkit-user-drag: none;
+  cursor: pointer;
+}
+
 @layer base {
   :root {
     /* Futuristic Color Palette */
@@ -71,28 +111,76 @@
   }
 
   .light {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 99%;
+    /* 🎨 Tema Claro Moderno - Inspirado en Linear/Vercel/Stripe */
+    
+    /* Fondos base - Blanco puro con sutiles variaciones */
+    --background: 0 0% 100%;  /* Blanco puro limpio */
+    --foreground: 240 10% 3.9%;  /* Negro azulado profundo */
+    
+    /* Cards con elevación sutil */
+    --card: 0 0% 100%;  /* Blanco puro para cards */
     --card-foreground: 240 10% 3.9%;
+    
+    /* Popovers con fondo limpio */
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 3.9%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --border: 240 5.9% 82%;
-    --input: 240 5.9% 88%;
-    --glass-bg: 0 0% 98% / 0.9;
-    --glass-border: 240 5.9% 75% / 0.6;
-    --shadow-card: 0 2px 8px hsl(240 5.9% 10% / 0.08);
-    --shadow-elevated: 0 4px 20px hsl(240 5.9% 10% / 0.12);
-    --sidebar-background: 0 0% 97%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-border: 240 5.9% 85%;
     
-    /* Gradientes específicos para modo claro */
-    --gradient-card: linear-gradient(135deg, hsl(0 0% 99%) 0%, hsl(240 4.8% 96%) 100%);
+    /* Primary: Azul vibrante moderno */
+    --primary: 221.2 83.2% 53.3%;  /* Azul brillante tipo Vercel */
+    --primary-foreground: 0 0% 100%;
+    
+    /* Secondary: Violeta suave */
+    --secondary: 262.1 83.3% 57.8%;  /* Violeta brillante */
+    --secondary-foreground: 0 0% 100%;
+    
+    /* Muted: Gris neutral suave */
+    --muted: 210 40% 96.1%;  /* Gris azulado muy claro */
+    --muted-foreground: 215.4 16.3% 46.9%;  /* Gris medio para texto */
+    
+    /* Accent: Azul cielo suave */
+    --accent: 210 40% 96.1%;  /* Azul muy claro para hover */
+    --accent-foreground: 222.2 47.4% 11.2%;  /* Texto oscuro */
+    
+    /* Destructive: Rojo moderno */
+    --destructive: 0 84.2% 60.2%;  /* Rojo brillante */
+    --destructive-foreground: 0 0% 100%;
+    
+    /* Bordes e inputs sutiles */
+    --border: 214.3 31.8% 91.4%;  /* Gris azulado muy claro */
+    --input: 214.3 31.8% 91.4%;
+    --ring: 221.2 83.2% 53.3%;  /* Ring del primary */
+    
+    /* Glass effect con transparencia sutil */
+    --glass-bg: 0 0% 100% / 0.85;
+    --glass-border: 214.3 31.8% 91.4% / 0.6;
+    
+    /* Shadows profesionales con más profundidad */
+    --shadow-card: 0 1px 3px hsl(0 0% 0% / 0.1), 0 1px 2px hsl(0 0% 0% / 0.06);
+    --shadow-elevated: 0 10px 15px hsl(0 0% 0% / 0.1), 0 4px 6px hsl(0 0% 0% / 0.05);
+    --shadow-glow: 0 0 30px hsl(221.2 83.2% 53.3% / 0.15);
+    
+    /* Sidebar con fondo suave y contraste elegante */
+    --sidebar-background: 240 4.8% 95.9%;  /* Gris azulado muy claro */
+    --sidebar-foreground: 240 10% 3.9%;
+    --sidebar-primary: 221.2 83.2% 53.3%;  /* Azul primary */
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 210 40% 96.1%;  /* Hover suave */
+    --sidebar-accent-foreground: 222.2 47.4% 11.2%;
+    --sidebar-border: 214.3 31.8% 91.4%;
+    --sidebar-ring: 221.2 83.2% 53.3%;
+    
+    /* Gradientes vibrantes y modernos */
+    --gradient-primary: linear-gradient(135deg, hsl(221.2 83.2% 53.3%) 0%, hsl(262.1 83.3% 57.8%) 100%);
+    --gradient-success: linear-gradient(135deg, hsl(142.1 76.2% 36.3%) 0%, hsl(158.1 64.4% 51.6%) 100%);
+    --gradient-card: linear-gradient(135deg, hsl(0 0% 100%) 0%, hsl(210 40% 98%) 100%);
+    
+    /* POS Colors - Colores vibrantes para estados */
+    --pos-primary: 221.2 83.2% 53.3%;  /* Azul brillante */
+    --pos-secondary: 262.1 83.3% 57.8%;  /* Violeta */
+    --pos-success: 142.1 76.2% 36.3%;  /* Verde */
+    --pos-warning: 43.3 96.4% 56.3%;  /* Amarillo */
+    --pos-danger: 0 84.2% 60.2%;  /* Rojo */
+    --pos-info: 199.89 89.01% 48.04%;  /* Azul info */
   }
 }
 
@@ -113,30 +201,64 @@
     border: 1px solid hsla(var(--glass-border));
   }
 
-  /* Mejoras específicas para modo claro */
+  /* Mejoras específicas para modo claro - Paleta Gris/Ébano */
   .light .glass {
-    border: 1px solid hsl(240 5.9% 80%);
-    box-shadow: 0 1px 3px hsla(240, 5.9%, 10%, 0.1);
+    border: 1px solid hsl(0 0% 85%);
+    box-shadow: 0 2px 8px hsla(0, 0%, 10%, 0.08);
   }
 
   /* Cards con mejor definición en modo claro */
   .light .card,
   .light [class*="card"] {
-    border: 1px solid hsl(240 5.9% 85%);
-    box-shadow: 0 1px 3px hsla(240, 5.9%, 10%, 0.08);
+    border: 1px solid hsl(0 0% 90%);
+    box-shadow: 0 1px 3px hsla(0, 0%, 10%, 0.06);
   }
 
   /* Badges y botones outline más visibles en modo claro */
   .light [data-variant="outline"],
   .light .badge {
-    border: 1px solid hsl(240 5.9% 80%);
+    border: 1px solid hsl(0 0% 85%);
   }
 
-  /* Sidebar más definido en modo claro */
+  /* Sidebar más definido en modo claro - Estilo ébano */
   .light .sidebar,
   .light [class*="sidebar"] {
-    border-right: 1px solid hsl(240 5.9% 85%);
-    background: hsl(240 4.8% 97%);
+    border-right: 1px solid hsl(0 0% 88%);
+    background: hsl(0 0% 96%);
+    box-shadow: 2px 0 8px hsla(0, 0%, 10%, 0.04);
+  }
+  
+  /* Botones con estilo gris elegante */
+  .light button[data-variant="default"],
+  .light .button-primary {
+    background: hsl(0 0% 25%);
+    color: hsl(0 0% 98%);
+    border: 1px solid hsl(0 0% 20%);
+  }
+  
+  .light button[data-variant="default"]:hover,
+  .light .button-primary:hover {
+    background: hsl(0 0% 20%);
+  }
+  
+  /* Inputs con mejor contraste */
+  .light input,
+  .light textarea,
+  .light select {
+    background: hsl(0 0% 100%);
+    border: 1px solid hsl(0 0% 88%);
+  }
+  
+  .light input:focus,
+  .light textarea:focus,
+  .light select:focus {
+    border-color: hsl(0 0% 30%);
+    box-shadow: 0 0 0 3px hsla(0, 0%, 30%, 0.1);
+  }
+  
+  /* Headers y títulos más oscuros */
+  .light h1, .light h2, .light h3, .light h4, .light h5, .light h6 {
+    color: hsl(0 0% 15%);
   }
 
   /* Gradient utilities */
@@ -152,61 +274,111 @@
     background: var(--gradient-card);
   }
 
-  /* Custom scrollbar */
+  /* Scrollbars orgánicos del sistema con mejoras sutiles */
   ::-webkit-scrollbar {
-    width: 8px;
+    width: 12px;
+    height: 12px;
   }
 
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: hsl(var(--background));
+    border-radius: 6px;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground) / 0.3);
-    border-radius: 4px;
+    background: hsl(var(--muted-foreground) / 0.2);
+    border-radius: 6px;
+    border: 2px solid hsl(var(--background));
+    min-height: 40px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.5);
+    background: hsl(var(--muted-foreground) / 0.3);
   }
 
-  /* Scrollbar utilities */
+  ::-webkit-scrollbar-thumb:active {
+    background: hsl(var(--muted-foreground) / 0.4);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: hsl(var(--background));
+  }
+
+  /* Modo claro - scrollbars más visibles */
+  .light ::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.15);
+    border: 2px solid hsl(var(--background));
+  }
+
+  .light ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.25);
+  }
+
+  .light ::-webkit-scrollbar-thumb:active {
+    background: hsl(var(--muted-foreground) / 0.35);
+  }
+
+  .light ::-webkit-scrollbar-track {
+    background: hsl(0 0% 96%);
+  }
+
+  /* Scrollbar para Firefox - orgánico */
+  * {
+    scrollbar-width: auto;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.2) hsl(var(--background));
+  }
+
+  .light * {
+    scrollbar-color: hsl(var(--muted-foreground) / 0.15) hsl(0 0% 96%);
+  }
+
+  /* Scrollbar utilities - más naturales */
   .scrollbar-thin {
     scrollbar-width: thin;
   }
 
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    border: 1px solid hsl(var(--background));
+  }
+
+  /* Scrollbar para sidebar - más elegante */
   .scrollbar-sidebar {
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.2) transparent;
   }
 
   .scrollbar-sidebar::-webkit-scrollbar {
-    width: 6px;
+    width: 8px;
   }
 
   .scrollbar-sidebar::-webkit-scrollbar-track {
     background: transparent;
+    border-radius: 4px;
   }
 
   .scrollbar-sidebar::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground) / 0.3);
-    border-radius: 3px;
+    background: hsl(var(--muted-foreground) / 0.2);
+    border-radius: 4px;
+    border: 1px solid transparent;
   }
 
   .scrollbar-sidebar::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.5);
-  }
-
-  .scrollbar-thumb-muted-foreground\/30::-webkit-scrollbar-thumb {
     background: hsl(var(--muted-foreground) / 0.3);
   }
 
-  .scrollbar-track-transparent::-webkit-scrollbar-track {
-    background: transparent;
+  /* Scrollbar invisible para casos específicos */
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
-  .scrollbar-thumb-muted-foreground\/30::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.5);
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 
   /* Animations */
@@ -257,5 +429,106 @@
     to {
       width: 0%;
     }
+  }
+
+  /* Light mode específico - Eliminar blancos brillantes */
+  .light {
+    background: hsl(0 0% 93%);
+  }
+
+  .light .glass {
+    background: linear-gradient(135deg, 
+      hsla(0, 0%, 94%, 0.7) 0%, 
+      hsla(0, 0%, 92%, 0.9) 100%
+    );
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid hsl(0 0% 80%);
+    box-shadow: 0 2px 8px hsla(0, 0%, 10%, 0.1);
+  }
+
+  .light .card,
+  .light [data-component="card"] {
+    background: hsl(0 0% 96%);
+    border: 1px solid hsl(0 0% 85%);
+    box-shadow: 0 1px 3px hsla(0, 0%, 10%, 0.08);
+  }
+
+  .light .sidebar,
+  .light [data-component="sidebar"] {
+    background: hsl(0 0% 91%);
+    border-right: 1px solid hsl(0 0% 80%);
+    box-shadow: 2px 0 8px hsla(0, 0%, 10%, 0.06);
+  }
+
+  /* Botones modo claro */
+  .light button[data-variant="default"],
+  .light .btn-primary {
+    background: hsl(0 0% 25%);
+    color: hsl(0 0% 98%);
+    border: 1px solid hsl(0 0% 20%);
+  }
+
+  .light button[data-variant="default"]:hover,
+  .light .btn-primary:hover {
+    background: hsl(0 0% 30%);
+  }
+
+  .light button[data-variant="ghost"]:hover {
+    background: hsl(0 0% 88%);
+  }
+
+  /* Inputs y formularios */
+  .light input:not([type="checkbox"]):not([type="radio"]),
+  .light textarea,
+  .light select {
+    background: hsl(0 0% 96%);
+    border: 1px solid hsl(0 0% 82%);
+    color: hsl(0 0% 10%);
+  }
+
+  .light input:focus,
+  .light textarea:focus,
+  .light select:focus {
+    border-color: hsl(0 0% 30%);
+    box-shadow: 0 0 0 3px hsla(0, 0%, 30%, 0.12);
+    background: hsl(0 0% 98%);
+  }
+
+  /* Tablas con grises alternados */
+  .light table tr:nth-child(even) {
+    background: hsl(0 0% 94%);
+  }
+
+  .light table tr:hover {
+    background: hsl(0 0% 90%);
+  }
+
+  .light table thead {
+    background: hsl(0 0% 88%);
+    border-bottom: 2px solid hsl(0 0% 78%);
+  }
+
+  /* Badges y pills */
+  .light .badge:not([data-status]),
+  .light .pill {
+    background: hsl(0 0% 88%);
+    color: hsl(0 0% 15%);
+    border: 1px solid hsl(0 0% 78%);
+  }
+
+  /* Popovers y dropdowns */
+  .light [role="menu"],
+  .light [role="dialog"],
+  .light .dropdown-content {
+    background: hsl(0 0% 95%);
+    border: 1px solid hsl(0 0% 82%);
+    box-shadow: 0 4px 12px hsla(0, 0%, 10%, 0.12);
+  }
+
+  /* Divisores */
+  .light hr,
+  .light .divider {
+    border-color: hsl(0 0% 82%);
   }
 }

@@ -8,6 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Textarea } from '../ui/textarea';
+import { getMainCategories } from '@/config/categories';
+import { eventBus, SystemEvents } from '../../services/eventBus';
 import { 
   Dialog, 
   DialogContent, 
@@ -46,7 +48,6 @@ import {
   Product,
   Batch,
   ReorderAlert,
-  TransferRequest,
   ExpirationAlert,
   StockMovement
 } from '../../services/advancedInventoryService';
@@ -59,7 +60,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
   const [products, setProducts] = useState<Product[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [reorderAlerts, setReorderAlerts] = useState<ReorderAlert[]>([]);
-  const [transferRequests, setTransferRequests] = useState<TransferRequest[]>([]);
   const [expirationAlerts, setExpirationAlerts] = useState<ExpirationAlert[]>([]);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -67,7 +67,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [isCreateBatchDialogOpen, setIsCreateBatchDialogOpen] = useState(false);
-  const [isTransferDialogOpen, setIsTransferDialogOpen] = useState(false);
   const [notification, setNotification] = useState<{
     type: 'success' | 'error' | 'warning' | 'info';
     message: string;
@@ -91,16 +90,34 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
     location: 'Almacén Principal'
   });
 
-  const [transferForm, setTransferForm] = useState({
-    fromLocation: 'Almacén Principal',
-    toLocation: 'Sucursal Centro',
-    requestedBy: 'Usuario Actual',
-    items: [] as { productId: string; quantity: number }[],
-    notes: ''
-  });
-
   useEffect(() => {
     loadInventoryData();
+    
+    // ✅ Suscribirse a eventos del sistema
+    const unsubscribers = [
+      // Eventos de productos
+      eventBus.on(SystemEvents.PRODUCT_ADDED, loadInventoryData),
+      eventBus.on(SystemEvents.PRODUCT_UPDATED, loadInventoryData),
+      eventBus.on(SystemEvents.PRODUCT_DELETED, loadInventoryData),
+      eventBus.on(SystemEvents.STOCK_UPDATED, loadInventoryData),
+      
+      // Eventos de lotes
+      eventBus.on(SystemEvents.BATCH_CREATED, loadInventoryData),
+      eventBus.on(SystemEvents.BATCH_CONSUMED, loadInventoryData),
+      eventBus.on(SystemEvents.BATCH_EXPIRED, loadInventoryData),
+      
+      // Eventos de códigos de barras
+      eventBus.on(SystemEvents.BARCODE_ASSIGNED, loadInventoryData),
+      
+      // Eventos de alertas
+      eventBus.on(SystemEvents.EXPIRATION_ALERT, handleExpirationAlertEvent),
+      eventBus.on(SystemEvents.REORDER_ALERT, handleReorderAlertEvent),
+    ];
+    
+    // ✅ Cleanup - desuscribirse al desmontar
+    return () => {
+      unsubscribers.forEach(unsub => unsub());
+    };
   }, []);
 
   const loadInventoryData = () => {
@@ -109,7 +126,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
       setProducts(advancedInventoryService.getProducts());
       setBatches(advancedInventoryService.getBatches());
       setReorderAlerts(advancedInventoryService.getReorderAlerts());
-      setTransferRequests(advancedInventoryService.getTransferRequests());
       setExpirationAlerts(advancedInventoryService.getExpirationAlerts());
       setStockMovements(advancedInventoryService.getStockMovements());
     } catch (error) {
@@ -123,6 +139,29 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
   const showNotification = (type: 'success' | 'error' | 'warning' | 'info', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 5000);
+  };
+
+  // ✅ Handlers para eventos en tiempo real
+  const handleExpirationAlertEvent = (data: { alert: ExpirationAlert }) => {
+    setExpirationAlerts(prev => {
+      // Evitar duplicados
+      const exists = prev.some(a => a.id === data.alert.id);
+      if (exists) return prev;
+      return [...prev, data.alert];
+    });
+    
+    showNotification('warning', `⚠️ Producto próximo a vencer: ${data.alert.productName}`);
+  };
+
+  const handleReorderAlertEvent = (data: { alert: ReorderAlert }) => {
+    setReorderAlerts(prev => {
+      // Evitar duplicados
+      const exists = prev.some(a => a.id === data.alert.id);
+      if (exists) return prev;
+      return [...prev, data.alert];
+    });
+    
+    showNotification('warning', `📦 Stock bajo en: ${data.alert.productName}`);
   };
 
   const handleCreateBatch = () => {
@@ -145,35 +184,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
       showNotification('success', `Lote ${newBatch.batchNumber} creado correctamente`);
     } catch (error) {
       showNotification('error', 'Error al crear el lote');
-    }
-  };
-
-  const handleCreateTransfer = () => {
-    try {
-      const transferItems = transferForm.items.map(item => {
-        const product = products.find(p => p.id === item.productId);
-        return {
-          productId: item.productId,
-          productName: product?.name || '',
-          requestedQuantity: item.quantity,
-          cost: product?.cost || 0
-        };
-      });
-
-      const newTransfer = advancedInventoryService.createTransferRequest({
-        fromLocation: transferForm.fromLocation,
-        toLocation: transferForm.toLocation,
-        requestedBy: transferForm.requestedBy,
-        items: transferItems,
-        notes: transferForm.notes
-      });
-
-      loadInventoryData();
-      setIsTransferDialogOpen(false);
-      resetTransferForm();
-      showNotification('success', `Solicitud de transferencia ${newTransfer.id} creada`);
-    } catch (error) {
-      showNotification('error', 'Error al crear la solicitud de transferencia');
     }
   };
 
@@ -218,34 +228,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
       supplier: '',
       location: 'Almacén Principal'
     });
-  };
-
-  const resetTransferForm = () => {
-    setTransferForm({
-      fromLocation: 'Almacén Principal',
-      toLocation: 'Sucursal Centro',
-      requestedBy: 'Usuario Actual',
-      items: [],
-      notes: ''
-    });
-  };
-
-  const addTransferItem = () => {
-    setTransferForm({
-      ...transferForm,
-      items: [...transferForm.items, { productId: '', quantity: 0 }]
-    });
-  };
-
-  const updateTransferItem = (index: number, field: 'productId' | 'quantity', value: string | number) => {
-    const updatedItems = [...transferForm.items];
-    updatedItems[index] = { ...updatedItems[index], [field]: value };
-    setTransferForm({ ...transferForm, items: updatedItems });
-  };
-
-  const removeTransferItem = (index: number) => {
-    const updatedItems = transferForm.items.filter((_, i) => i !== index);
-    setTransferForm({ ...transferForm, items: updatedItems });
   };
 
   // Funciones para edición
@@ -316,7 +298,9 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
     }).format(amount);
   };
 
-  const categories = [...new Set(products.map(p => p.category))];
+  // Obtener todas las categorías disponibles (no solo las que tienen productos)
+  const allCategories = getMainCategories();
+  const categories = ['Todas las categorías', ...allCategories];
 
   if (isLoading) {
     return (
@@ -363,15 +347,11 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
             <Plus className="w-4 h-4 mr-2" />
             Nuevo Lote
           </Button>
-          <Button onClick={() => setIsTransferDialogOpen(true)} variant="outline">
-            <Truck className="w-4 h-4 mr-2" />
-            Transferencia
-          </Button>
         </div>
       </div>
 
       {/* Resumen de alertas */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
@@ -400,20 +380,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Transferencias Pendientes</p>
-                <p className="text-2xl font-bold text-blue-600">
-                  {transferRequests.filter(t => t.status === 'pending').length}
-                </p>
-              </div>
-              <Truck className="w-8 h-8 text-blue-500" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
                 <p className="text-sm text-gray-600">Lotes Activos</p>
                 <p className="text-2xl font-bold text-green-600">
                   {batches.filter(b => b.status === 'active').length}
@@ -426,11 +392,10 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
       </div>
 
       <Tabs defaultValue="products" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-5">
+        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="products">Productos</TabsTrigger>
           <TabsTrigger value="batches">Lotes</TabsTrigger>
           <TabsTrigger value="alerts">Alertas</TabsTrigger>
-          <TabsTrigger value="transfers">Transferencias</TabsTrigger>
           <TabsTrigger value="movements">Movimientos</TabsTrigger>
         </TabsList>
 
@@ -451,9 +416,10 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todas las categorías</SelectItem>
                 {categories.map(category => (
-                  <SelectItem key={category} value={category}>{category}</SelectItem>
+                  <SelectItem key={category} value={category === 'Todas las categorías' ? 'all' : category}>
+                    {category}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -745,89 +711,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
           </div>
         </TabsContent>
 
-        {/* Tab de Transferencias */}
-        <TabsContent value="transfers" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Transferencias entre Sucursales</CardTitle>
-              <CardDescription>
-                Gestión de transferencias de inventario entre ubicaciones
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {transferRequests.map((transfer) => (
-                  <div
-                    key={transfer.id}
-                    className="flex items-center justify-between p-4 border rounded-lg"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="text-center">
-                        <MapPin className="w-6 h-6 mx-auto text-blue-500" />
-                        <div className="text-xs text-gray-600 mt-1">Origen</div>
-                      </div>
-                      <div>
-                        <h3 className="font-semibold">{transfer.fromLocation}</h3>
-                        <p className="text-sm text-gray-600">
-                          Solicitado por: {transfer.requestedBy}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    <ArrowRight className="w-6 h-6 text-gray-400" />
-                    
-                    <div className="flex items-center gap-4">
-                      <div>
-                        <h3 className="font-semibold">{transfer.toLocation}</h3>
-                        <p className="text-sm text-gray-600">
-                          {transfer.items.length} productos
-                        </p>
-                      </div>
-                      <div className="text-center">
-                        <MapPin className="w-6 h-6 mx-auto text-green-500" />
-                        <div className="text-xs text-gray-600 mt-1">Destino</div>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-4">
-                      <Badge className={
-                        transfer.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                        transfer.status === 'approved' ? 'bg-blue-100 text-blue-800' :
-                        transfer.status === 'in_transit' ? 'bg-purple-100 text-purple-800' :
-                        transfer.status === 'completed' ? 'bg-green-100 text-green-800' :
-                        'bg-red-100 text-red-800'
-                      }>
-                        {transfer.status === 'pending' ? 'Pendiente' :
-                         transfer.status === 'approved' ? 'Aprobado' :
-                         transfer.status === 'in_transit' ? 'En Tránsito' :
-                         transfer.status === 'completed' ? 'Completado' : 'Cancelado'}
-                      </Badge>
-                      
-                      <div className="text-right">
-                        <div className="text-sm text-gray-600">
-                          {formatDate(transfer.requestDate)}
-                        </div>
-                        {transfer.trackingNumber && (
-                          <div className="text-xs text-gray-500">
-                            {transfer.trackingNumber}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                
-                {transferRequests.length === 0 && (
-                  <div className="text-center py-8 text-gray-500">
-                    <Truck className="w-12 h-12 mx-auto mb-4" />
-                    <p>No hay transferencias registradas</p>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
         {/* Tab de Movimientos */}
         <TabsContent value="movements" className="space-y-4">
           <Card>
@@ -853,7 +736,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
                           <div className={`w-3 h-3 rounded-full ${
                             movement.type === 'in' ? 'bg-green-500' :
                             movement.type === 'out' ? 'bg-red-500' :
-                            movement.type === 'transfer' ? 'bg-blue-500' :
                             movement.type === 'expired' ? 'bg-gray-500' :
                             'bg-yellow-500'
                           }`} />
@@ -1019,139 +901,6 @@ export default function AdvancedInventoryModule({ className }: AdvancedInventory
                 disabled={!batchForm.productId || !batchForm.batchNumber || !batchForm.quantity}
               >
                 Crear Lote
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog para crear transferencia */}
-      <Dialog open={isTransferDialogOpen} onOpenChange={setIsTransferDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Nueva Transferencia</DialogTitle>
-            <DialogDescription>
-              Crear solicitud de transferencia entre sucursales
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Ubicación Origen</Label>
-                <Select
-                  value={transferForm.fromLocation}
-                  onValueChange={(value) => setTransferForm({ ...transferForm, fromLocation: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {advancedInventoryService.getLocations().map((location) => (
-                      <SelectItem key={location} value={location}>
-                        {location}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Ubicación Destino</Label>
-                <Select
-                  value={transferForm.toLocation}
-                  onValueChange={(value) => setTransferForm({ ...transferForm, toLocation: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {advancedInventoryService.getLocations()
-                      .filter(location => location !== transferForm.fromLocation)
-                      .map((location) => (
-                        <SelectItem key={location} value={location}>
-                          {location}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label>Productos a Transferir</Label>
-                <Button type="button" size="sm" onClick={addTransferItem}>
-                  <Plus className="w-4 h-4 mr-1" />
-                  Agregar Producto
-                </Button>
-              </div>
-
-              {transferForm.items.map((item, index) => (
-                <div key={index} className="grid grid-cols-3 gap-4 items-end">
-                  <div className="space-y-2">
-                    <Label>Producto</Label>
-                    <Select
-                      value={item.productId}
-                      onValueChange={(value) => updateTransferItem(index, 'productId', value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Seleccionar" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {products.map((product) => (
-                          <SelectItem key={product.id} value={product.id}>
-                            {product.name} (Stock: {product.stock})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Cantidad</Label>
-                    <Input
-                      type="number"
-                      value={item.quantity}
-                      onChange={(e) => updateTransferItem(index, 'quantity', parseInt(e.target.value) || 0)}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => removeTransferItem(index)}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2">
-              <Label>Notas</Label>
-              <Textarea
-                value={transferForm.notes}
-                onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })}
-                placeholder="Notas adicionales sobre la transferencia..."
-                rows={3}
-              />
-            </div>
-
-            <div className="flex gap-2 pt-4">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setIsTransferDialogOpen(false);
-                  resetTransferForm();
-                }}
-                className="flex-1"
-              >
-                Cancelar
-              </Button>
-              <Button
-                onClick={handleCreateTransfer}
-                className="flex-1"
-                disabled={transferForm.items.length === 0}
-              >
-                Crear Solicitud
               </Button>
             </div>
           </div>

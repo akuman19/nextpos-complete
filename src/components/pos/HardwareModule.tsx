@@ -13,6 +13,8 @@ import { ScrollArea } from '../ui/scroll-area';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Switch } from '../ui/switch';
 import { useToast } from '@/hooks/use-toast';
+import { cashDrawerService } from '@/services/cashDrawerService';
+import { CashDrawerManager } from './CashDrawerManager';
 import {
   Printer,
   Wifi,
@@ -332,27 +334,42 @@ export default function HardwareModule() {
   const handleTestDevice = async (device: HardwareDevice) => {
     setIsTestingDevice(true);
     
-    // Simular prueba de dispositivo
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    if (device.type === 'thermal_printer') {
+    try {
+      if (device.type === 'thermal_printer') {
+        // Simular prueba de impresora
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        toast({
+          title: "Prueba de impresora",
+          description: "Ticket de prueba enviado a la impresora",
+        });
+      } else if (device.type === 'cash_drawer') {
+        // Prueba REAL del cajón de dinero
+        try {
+          await cashDrawerService.openDrawer('device_test');
+          toast({
+            title: "¡Prueba exitosa!",
+            description: "El cajón de dinero se abrió correctamente",
+          });
+        } catch (error) {
+          throw new Error(`Error probando cajón: ${error instanceof Error ? error.message : 'Error desconocido'}`);
+        }
+      } else {
+        // Simular otros dispositivos
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        toast({
+          title: "Prueba de dispositivo",
+          description: `Dispositivo ${device.name} probado exitosamente`,
+        });
+      }
+    } catch (error) {
       toast({
-        title: "Prueba de impresora",
-        description: "Ticket de prueba enviado a la impresora",
+        title: "Error en la prueba",
+        description: error instanceof Error ? error.message : 'Error desconocido',
+        variant: "destructive"
       });
-    } else if (device.type === 'cash_drawer') {
-      toast({
-        title: "Prueba de cajón",
-        description: "Comando de apertura enviado al cajón",
-      });
-    } else {
-      toast({
-        title: "Prueba de dispositivo",
-        description: `Dispositivo ${device.name} probado exitosamente`,
-      });
+    } finally {
+      setIsTestingDevice(false);
     }
-    
-    setIsTestingDevice(false);
   };
 
   const handleSaveDevice = () => {
@@ -1061,6 +1078,11 @@ export default function HardwareModule() {
         </TabsContent>
 
         <TabsContent value="drawers" className="space-y-4">
+          <CashDrawerManager />
+        </TabsContent>
+
+        {/* Old drawer config - keeping as backup */}
+        <TabsContent value="old-drawers" className="space-y-4" style={{display: 'none'}}>
           <Card className="glass">
             <CardHeader>
               <CardTitle>Configuración de Cajones de Dinero</CardTitle>

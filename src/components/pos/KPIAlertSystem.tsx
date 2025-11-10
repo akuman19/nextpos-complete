@@ -231,7 +231,7 @@ export default function KPIAlertSystem() {
           critical: 5000,
           unit: 'USD',
           format: 'currency',
-          trend: salesMetrics.growthRate > 0 ? 'up' : salesMetrics.growthRate < 0 ? 'down' : 'stable',
+          trend: 'stable',
           status: salesMetrics.totalSales >= 10000 ? 'good' : 
                   salesMetrics.totalSales >= 7500 ? 'warning' : 'critical'
         },
@@ -239,15 +239,15 @@ export default function KPIAlertSystem() {
           metric: 'transaction_count',
           name: 'Transacciones',
           category: 'Ventas',
-          currentValue: salesMetrics.transactionCount,
+          currentValue: salesMetrics.totalTransactions,
           target: 100,
           warning: 75,
           critical: 50,
           unit: 'unidades',
           format: 'number',
           trend: 'stable',
-          status: salesMetrics.transactionCount >= 100 ? 'good' : 
-                  salesMetrics.transactionCount >= 75 ? 'warning' : 'critical'
+          status: salesMetrics.totalTransactions >= 100 ? 'good' : 
+                  salesMetrics.totalTransactions >= 75 ? 'warning' : 'critical'
         },
         {
           metric: 'average_ticket',
@@ -363,12 +363,12 @@ export default function KPIAlertSystem() {
       
       const currentValues: Record<string, number> = {
         total_sales: salesMetrics.totalSales,
-        transaction_count: salesMetrics.transactionCount,
+        transaction_count: salesMetrics.totalTransactions,
         average_ticket: salesMetrics.averageTicket,
-        customer_count: salesMetrics.uniqueCustomers,
+        customer_count: salesMetrics.totalCustomers,
         profit_margin: (salesMetrics.grossProfit / salesMetrics.totalSales) * 100,
-        stock_level: productMetrics.reduce((total, p) => total + p.stock, 0),
-        conversion_rate: (salesMetrics.transactionCount / salesMetrics.uniqueCustomers) * 100,
+        stock_level: productMetrics.reduce((total, p) => total + p.stockLevel, 0),
+        conversion_rate: (salesMetrics.totalTransactions / salesMetrics.totalCustomers) * 100,
         inventory_turnover: 4.5, // Simulado
         payment_failures: 2 // Simulado
       };
@@ -968,7 +968,6 @@ export default function KPIAlertSystem() {
                                   setAlerts(updatedAlerts);
                                   localStorage.setItem('kpiAlerts', JSON.stringify(updatedAlerts));
                                 }}
-                                size="sm"
                               />
                             </div>
                             <p className="text-sm text-muted-foreground truncate">

@@ -4,6 +4,8 @@
  */
 
 import { loadStripe, Stripe, StripeElements } from '@stripe/stripe-js';
+// @ts-ignore - MercadoPago SDK
+import { MercadoPagoConfig, Preference, Payment } from 'mercadopago';
 
 // Interfaces para configuración
 export interface PaymentConfig {
@@ -285,7 +287,8 @@ export class PayPalPaymentGateway extends PaymentGateway {
   async initialize(): Promise<boolean> {
     try {
       if (!this.config.clientId) {
-        throw new Error('PayPal client ID es requerido');
+        console.warn('⚠️ PayPal client ID no configurado. Configure VITE_PAYPAL_CLIENT_ID en .env.local');
+        return false;
       }
 
       // Cargar SDK de PayPal
@@ -471,6 +474,234 @@ export class PayPalPaymentGateway extends PaymentGateway {
   }
 }
 
+// Implementación de MercadoPago
+export class MercadoPagoPaymentGateway extends PaymentGateway {
+  private client: any = null;
+  private preference: any = null;
+  private payment: any = null;
+
+  async initialize(): Promise<boolean> {
+    try {
+      if (!this.config.accessToken) {
+        throw new Error('MercadoPago access token es requerido');
+      }
+
+      // Inicializar cliente de MercadoPago
+      this.client = new MercadoPagoConfig({
+        accessToken: this.config.accessToken,
+        options: { timeout: 5000 }
+      });
+
+      this.preference = new Preference(this.client);
+      this.payment = new Payment(this.client);
+
+      this.isInitialized = true;
+      console.log('✅ MercadoPago inicializado correctamente');
+      return true;
+    } catch (error) {
+      console.error('❌ Error inicializando MercadoPago:', error);
+      this.isInitialized = false;
+      return false;
+    }
+  }
+
+  async createPayment(transaction: PaymentTransaction): Promise<PaymentTransaction> {
+    if (!this.isInitialized) {
+      throw new Error('MercadoPago no está inicializado');
+    }
+
+    try {
+      // Crear preferencia de pago
+      const preferenceData = {
+        items: [
+          {
+            title: transaction.description || `Orden #${transaction.orderId}`,
+            quantity: 1,
+            unit_price: transaction.amount,
+            currency_id: transaction.currency
+          }
+        ],
+        payer: transaction.customerId ? {
+          email: transaction.metadata?.email || 'customer@example.com'
+        } : undefined,
+        back_urls: {
+          success: transaction.metadata?.successUrl || `${window.location.origin}/payment/success`,
+          failure: transaction.metadata?.failureUrl || `${window.location.origin}/payment/failure`,
+          pending: transaction.metadata?.pendingUrl || `${window.location.origin}/payment/pending`
+        },
+        auto_return: 'approved' as const,
+        external_reference: transaction.id,
+        notification_url: transaction.metadata?.webhookUrl,
+        statement_descriptor: 'QUANTUM POS'
+      };
+
+      const response = await this.preference.create({ body: preferenceData });
+
+      return {
+        ...transaction,
+        status: 'pending',
+        transactionId: response.id,
+        metadata: {
+          ...transaction.metadata,
+          initPoint: response.init_point,
+          sandboxInitPoint: response.sandbox_init_point
+        }
+      };
+    } catch (error: any) {
+      console.error('❌ Error creando pago en MercadoPago:', error);
+      return {
+        ...transaction,
+        status: 'failed',
+        errorMessage: error.message || 'Error al crear preferencia de pago'
+      };
+    }
+  }
+
+  async processPayment(transactionId: string, paymentDetails: any): Promise<PaymentTransaction> {
+    if (!this.isInitialized) {
+      throw new Error('MercadoPago no está inicializado');
+    }
+
+    try {
+      // Obtener información del pago
+      const paymentInfo = await this.payment.get({ id: paymentDetails.paymentId });
+
+      const status = this.mapMercadoPagoStatus(paymentInfo.status);
+
+      return {
+        id: transactionId,
+        orderId: paymentInfo.external_reference || transactionId,
+        amount: paymentInfo.transaction_amount,
+        currency: paymentInfo.currency_id,
+        status,
+        paymentMethod: 'mercadopago',
+        transactionId: paymentInfo.id.toString(),
+        authorizationCode: paymentInfo.authorization_code,
+        fees: paymentInfo.fee_details?.reduce((sum: number, fee: any) => sum + fee.amount, 0),
+        netAmount: paymentInfo.transaction_amount - (paymentInfo.fee_details?.reduce((sum: number, fee: any) => sum + fee.amount, 0) || 0),
+        createdAt: new Date(paymentInfo.date_created),
+        completedAt: paymentInfo.date_approved ? new Date(paymentInfo.date_approved) : undefined,
+        metadata: {
+          paymentMethodId: paymentInfo.payment_method_id,
+          paymentTypeId: paymentInfo.payment_type_id,
+          status: paymentInfo.status,
+          statusDetail: paymentInfo.status_detail
+        }
+      };
+    } catch (error: any) {
+      console.error('❌ Error procesando pago en MercadoPago:', error);
+      throw new Error(`Error al procesar pago: ${error.message}`);
+    }
+  }
+
+  async refundPayment(transactionId: string, amount?: number, reason?: string): Promise<RefundTransaction> {
+    if (!this.isInitialized) {
+      throw new Error('MercadoPago no está inicializado');
+    }
+
+    try {
+      const refundData = {
+        payment_id: parseInt(transactionId),
+        amount: amount
+      };
+
+      const response = await this.payment.refund(refundData);
+
+      return {
+        id: `ref_${Date.now()}`,
+        originalTransactionId: transactionId,
+        amount: response.amount || amount || 0,
+        reason,
+        status: response.status === 'approved' ? 'completed' : 'pending',
+        refundId: response.id.toString(),
+        createdAt: new Date()
+      };
+    } catch (error: any) {
+      console.error('❌ Error reembolsando pago en MercadoPago:', error);
+      return {
+        id: `ref_${Date.now()}`,
+        originalTransactionId: transactionId,
+        amount: amount || 0,
+        reason,
+        status: 'failed',
+        createdAt: new Date()
+      };
+    }
+  }
+
+  async getPaymentStatus(transactionId: string): Promise<PaymentTransaction> {
+    if (!this.isInitialized) {
+      throw new Error('MercadoPago no está inicializado');
+    }
+
+    try {
+      const paymentInfo = await this.payment.get({ id: transactionId });
+      
+      const status = this.mapMercadoPagoStatus(paymentInfo.status);
+
+      return {
+        id: paymentInfo.external_reference || transactionId,
+        orderId: paymentInfo.external_reference || transactionId,
+        amount: paymentInfo.transaction_amount,
+        currency: paymentInfo.currency_id,
+        status,
+        paymentMethod: 'mercadopago',
+        transactionId: paymentInfo.id.toString(),
+        createdAt: new Date(paymentInfo.date_created),
+        completedAt: paymentInfo.date_approved ? new Date(paymentInfo.date_approved) : undefined
+      };
+    } catch (error: any) {
+      throw new Error(`Error al obtener estado del pago: ${error.message}`);
+    }
+  }
+
+  // Mapear estados de MercadoPago a nuestro sistema
+  private mapMercadoPagoStatus(mpStatus: string): PaymentTransaction['status'] {
+    const statusMap: Record<string, PaymentTransaction['status']> = {
+      'pending': 'pending',
+      'approved': 'completed',
+      'authorized': 'processing',
+      'in_process': 'processing',
+      'in_mediation': 'processing',
+      'rejected': 'failed',
+      'cancelled': 'cancelled',
+      'refunded': 'cancelled',
+      'charged_back': 'cancelled'
+    };
+
+    return statusMap[mpStatus] || 'pending';
+  }
+
+  // Crear checkout de MercadoPago
+  createCheckoutButton(preferenceId: string, containerId: string) {
+    if (!this.isInitialized || !this.config.publicKey) {
+      console.error('MercadoPago no inicializado o falta public key');
+      return;
+    }
+
+    // Script de checkout de MercadoPago
+    const script = document.createElement('script');
+    script.src = 'https://sdk.mercadopago.com/js/v2';
+    script.onload = () => {
+      // @ts-ignore
+      const mp = new window.MercadoPago(this.config.publicKey, {
+        locale: 'es-CO'
+      });
+
+      mp.checkout({
+        preference: {
+          id: preferenceId
+        },
+        render: {
+          container: `#${containerId}`,
+          label: 'Pagar con MercadoPago'
+        }
+      });
+    };
+    document.body.appendChild(script);
+  }
+}
+
 // Servicio principal de pagos reales
 export class RealPaymentService {
   private gateways: Map<string, PaymentGateway> = new Map();
@@ -504,6 +735,16 @@ export class RealPaymentService {
       }
     }
 
+    // Inicializar MercadoPago si está configurado
+    if (this.config.mercadopago?.accessToken) {
+      const mercadopagoGateway = new MercadoPagoPaymentGateway(this.config.mercadopago);
+      const mercadopagoInit = await mercadopagoGateway.initialize();
+      if (mercadopagoInit) {
+        this.gateways.set('mercadopago', mercadopagoGateway);
+        hasInitialized = true;
+      }
+    }
+
     console.log(`🚀 Servicio de pagos reales inicializado con ${this.gateways.size} pasarela(s)`);
     return hasInitialized;
   }
@@ -512,7 +753,7 @@ export class RealPaymentService {
     orderId: string,
     amount: number,
     currency: string,
-    paymentMethod: 'stripe' | 'paypal',
+    paymentMethod: 'stripe' | 'paypal' | 'mercadopago',
     options: {
       customerId?: string;
       description?: string;
@@ -602,6 +843,11 @@ export class RealPaymentService {
     const paypalGateway = this.gateways.get('paypal') as PayPalPaymentGateway;
     return paypalGateway?.createPayPalButton(containerId, amount, currency, onApprove);
   }
+
+  createMercadoPagoCheckout(preferenceId: string, containerId: string) {
+    const mercadopagoGateway = this.gateways.get('mercadopago') as MercadoPagoPaymentGateway;
+    return mercadopagoGateway?.createCheckoutButton(preferenceId, containerId);
+  }
 }
 
 // Configuración por defecto (usar variables de entorno en producción)
@@ -612,11 +858,12 @@ const defaultConfig: PaymentConfig = {
     webhookSecret: import.meta.env.STRIPE_WEBHOOK_SECRET,
     environment: import.meta.env.VITE_PAYMENT_ENVIRONMENT === 'production' ? 'live' : 'test'
   },
-  paypal: {
-    clientId: import.meta.env.VITE_PAYPAL_CLIENT_ID || 'AQKPzH4GGzLUyQQdvgHvQ9WzU...',
+  // PayPal deshabilitado por defecto - configurar VITE_PAYPAL_CLIENT_ID en .env
+  paypal: import.meta.env.VITE_PAYPAL_CLIENT_ID ? {
+    clientId: import.meta.env.VITE_PAYPAL_CLIENT_ID,
     clientSecret: import.meta.env.PAYPAL_CLIENT_SECRET,
     environment: import.meta.env.VITE_PAYMENT_ENVIRONMENT === 'production' ? 'production' : 'sandbox'
-  },
+  } : undefined,
   mercadopago: {
     accessToken: import.meta.env.MERCADOPAGO_ACCESS_TOKEN || '',
     publicKey: import.meta.env.VITE_MERCADOPAGO_PUBLIC_KEY || '',

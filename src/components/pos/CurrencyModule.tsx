@@ -31,6 +31,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import { currencyService, Currency, CurrencyConfiguration } from '../../services/currencyService';
+import { eventBus, SystemEvents } from '../../services/eventBus';
 
 interface CurrencyModuleProps {
   className?: string;
@@ -68,19 +69,47 @@ export default function CurrencyModule({ className }: CurrencyModuleProps) {
   useEffect(() => {
     loadCurrencies();
     loadConfiguration();
-  }, []);
 
-  // Efecto para recargar cuando cambie la configuración
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const currentConfig = currencyService.getConfiguration();
-      if (JSON.stringify(currentConfig) !== JSON.stringify(configuration)) {
-        setConfiguration(currentConfig);
+    // 🔔 Suscribirse a eventos del sistema
+    const unsubscribeCurrencyChanged = eventBus.on(SystemEvents.CURRENCY_CHANGED, () => {
+      loadCurrencies();
+      loadConfiguration();
+      showNotification('info', '✨ Moneda actualizada automáticamente');
+    });
+
+    const unsubscribeCurrencyAdded = eventBus.on(SystemEvents.CURRENCY_ADDED, () => {
+      loadCurrencies();
+    });
+
+    const unsubscribeCurrencyUpdated = eventBus.on(SystemEvents.CURRENCY_UPDATED, () => {
+      loadCurrencies();
+    });
+
+    const unsubscribeCurrencyDeleted = eventBus.on(SystemEvents.CURRENCY_DELETED, () => {
+      loadCurrencies();
+    });
+
+    const unsubscribeRatesUpdated = eventBus.on(SystemEvents.CURRENCY_RATES_UPDATED, () => {
+      loadCurrencies();
+      showNotification('success', '💱 Tasas de cambio actualizadas');
+    });
+
+    const unsubscribeConfigUpdated = eventBus.on(SystemEvents.CONFIG_UPDATED, (data: any) => {
+      if (data?.type === 'currency' || data?.type === 'country') {
+        loadConfiguration();
       }
-    }, 1000);
+    });
 
-    return () => clearInterval(interval);
-  }, [configuration]);
+    // Limpiar suscripciones al desmontar
+    return () => {
+      unsubscribeCurrencyChanged();
+      unsubscribeCurrencyAdded();
+      unsubscribeCurrencyUpdated();
+      unsubscribeCurrencyDeleted();
+      unsubscribeRatesUpdated();
+      unsubscribeConfigUpdated();
+    };
+  }, []);
 
   const loadCurrencies = () => {
     setCurrencies(currencyService.getCurrencies());
@@ -351,7 +380,7 @@ export default function CurrencyModule({ className }: CurrencyModuleProps) {
                 <p className="text-sm text-gray-600">Última Actualización</p>
                 <p className="text-sm font-medium">
                   {summary.lastUpdate ? 
-                    summary.lastUpdate.toLocaleDateString() : 
+                    new Date(summary.lastUpdate).toLocaleDateString() : 
                     'Nunca'
                   }
                 </p>
