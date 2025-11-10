@@ -24,6 +24,8 @@ import {
   PackageCheck,
   Webhook,
   UserCog,
+  HelpCircle,
+  Wrench,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -199,6 +201,18 @@ const navigationGroups = [
         href: "/configuracion?tab=users", 
         icon: UserCog,
         permission: { resource: "users", action: "read" }
+      },
+      { 
+        name: "Ayuda", 
+        href: "/ayuda", 
+        icon: HelpCircle,
+        // Ayuda disponible para todos los usuarios
+      },
+      { 
+        name: "Mantenimiento", 
+        href: "/mantenimiento", 
+        icon: Wrench,
+        permission: { resource: "config", action: "manage" }
       },
     ]
   }

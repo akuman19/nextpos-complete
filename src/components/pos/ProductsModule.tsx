@@ -59,11 +59,10 @@ export function ProductsModule() {
   const [categories] = useState<string[]>(getMainCategories());
   const { toast } = useToast();
 
-  // Load products on component mount
+  // Cargar productos desde Firebase
   useEffect(() => {
     loadProducts();
     
-    // Set up real-time listener for products
     const unsubscribe = productsService.subscribeToProducts((updatedProducts) => {
       setProducts(updatedProducts);
     });
@@ -73,8 +72,6 @@ export function ProductsModule() {
       productsService.cleanup();
     };
   }, []);
-
-
 
   const loadProducts = async () => {
     try {
@@ -104,7 +101,7 @@ export function ProductsModule() {
   const totalProducts = products.length;
   const totalValue = products.reduce((sum, p) => sum + (p.price * p.stock), 0);
 
-  // Productos próximos a vencer
+  // Productos prÃ³ximos a vencer
   const expiringProducts = products.filter(product => {
     if (!product.hasExpirationDate || !product.expirationDate) return false;
     
@@ -138,7 +135,7 @@ export function ProductsModule() {
     }
   };
 
-  // Componente para subir imágenes
+  // Componente para subir imÃ¡genes
   const ImageUploader = ({ images, onImagesChange, maxImages = 5 }: {
     images: string[];
     onImagesChange: (images: string[]) => void;
@@ -209,7 +206,7 @@ export function ProductsModule() {
           <ImageIcon className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
           <div className="space-y-2">
             <p className="text-sm font-medium">
-              Arrastra imágenes aquí o{' '}
+              Arrastra imÃ¡genes aquÃ­ o{' '}
               <label className="text-primary hover:text-primary/80 cursor-pointer underline">
                 selecciona archivos
                 <input
@@ -223,12 +220,12 @@ export function ProductsModule() {
               </label>
             </p>
             <p className="text-xs text-muted-foreground">
-              Máximo {maxImages} imágenes. Formatos: JPG, PNG, WebP
+              MÃ¡ximo {maxImages} imÃ¡genes. Formatos: JPG, PNG, WebP
             </p>
           </div>
         </div>
 
-        {/* Vista previa de imágenes */}
+        {/* Vista previa de imÃ¡genes */}
         {images.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {images.map((image, index) => (
@@ -245,7 +242,7 @@ export function ProductsModule() {
                   onClick={() => removeImage(index)}
                   className="absolute -top-2 -right-2 w-6 h-6 bg-destructive text-destructive-foreground rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive/90"
                 >
-                  ×
+                  Ã—
                 </button>
                 <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded">
                   {index + 1}
@@ -255,11 +252,11 @@ export function ProductsModule() {
           </div>
         )}
 
-        {/* Información adicional */}
+        {/* InformaciÃ³n adicional */}
         {images.length > 0 && (
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{images.length} de {maxImages} imágenes</span>
-            <span>Primera imagen será la principal</span>
+            <span>{images.length} de {maxImages} imÃ¡genes</span>
+            <span>Primera imagen serÃ¡ la principal</span>
           </div>
         )}
       </div>
@@ -271,6 +268,18 @@ export function ProductsModule() {
     onSave: (product: Partial<Product>) => void;
     onCancel: () => void;
     availableCategories: string[];
+  const handleDeleteProduct = (id: string) => {
+    setProducts(products.filter(p => p.id !== id));
+    toast({
+      title: "Producto eliminado",
+      description: "El producto ha sido eliminado del inventario.",
+    });
+  };
+
+  const ProductForm = ({ product, onSave, onCancel }: {
+    product?: Product;
+    onSave: (product: Partial<Product>) => void;
+    onCancel: () => void;
   }) => {
     const [formData, setFormData] = useState({
       name: product?.name || "",
@@ -318,7 +327,7 @@ export function ProductsModule() {
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
-    // Validación del formulario
+    // ValidaciÃ³n del formulario
     const validateForm = (): boolean => {
       const newErrors: Record<string, string> = {};
       
@@ -331,7 +340,7 @@ export function ProductsModule() {
       }
       
       if (!formData.categoryId) {
-        newErrors.categoryId = "Debe seleccionar una categoría";
+        newErrors.categoryId = "Debe seleccionar una categorÃ­a";
       }
       
       if (formData.price <= 0) {
@@ -367,7 +376,7 @@ export function ProductsModule() {
       setSaving(true);
       
       try {
-        // Calcular campos automáticos
+        // Calcular campos automÃ¡ticos
         const profitMargin = formData.price > 0 ? (formData.price - formData.cost) / formData.price : 0;
         const availableStock = formData.stock - formData.reservedStock;
         const searchKeywords = [
@@ -396,31 +405,43 @@ export function ProductsModule() {
           // Update existing product
           await productsService.updateProduct(product.id, completeFormData);
           toast({
-            title: "✅ Producto actualizado",
+            title: "âœ… Producto actualizado",
             description: "Los cambios han sido guardados exitosamente.",
           });
         } else {
           // Create new product
           await productsService.createProduct(completeFormData);
           toast({
-            title: "✅ Producto agregado",
+            title: "âœ… Producto agregado",
             description: "El producto ha sido agregado al inventario.",
           });
         }
         
         onSave(completeFormData);
-        onCancel(); // Cerrar el modal después de guardar
+        onCancel(); // Cerrar el modal despuÃ©s de guardar
         
       } catch (error: any) {
         console.error('Error saving product:', error);
         toast({
-          title: "❌ Error",
+          title: "âŒ Error",
           description: error?.message || (product ? "No se pudo actualizar el producto" : "No se pudo crear el producto"),
           variant: "destructive",
         });
       } finally {
         setSaving(false);
       }
+      price: product?.price || 0,
+      cost: product?.cost || 0,
+      stock: product?.stock || 0,
+      minStock: product?.minStock || 5,
+      category: product?.category || "",
+      sku: product?.sku || "",
+      status: product?.status || "active" as const,
+    });
+
+    const handleSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      onSave(formData);
     };
 
     return (
@@ -450,26 +471,42 @@ export function ProductsModule() {
                 if (errors.sku) setErrors({ ...errors, sku: "" });
               }}
               className={hasAttemptedSubmit && errors.sku ? "border-red-500" : ""}
-              placeholder="Generado automáticamente"
+              placeholder="Generado automÃ¡ticamente"
             />
             {hasAttemptedSubmit && errors.sku && <p className="text-sm text-red-500 mt-1">{errors.sku}</p>}
+            <Label htmlFor="name">Nombre del Producto</Label>
+            <Input
+              id="name"
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="sku">SKU</Label>
+            <Input
+              id="sku"
+              value={formData.sku}
+              onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+              required
+            />
           </div>
         </div>
 
         <div>
-          <Label htmlFor="description">Descripción</Label>
+          <Label htmlFor="description">DescripciÃ³n</Label>
           <Textarea
             id="description"
             value={formData.description}
             onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-            placeholder="Descripción detallada del producto"
+            placeholder="DescripciÃ³n detallada del producto"
             rows={3}
           />
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Label htmlFor="category">Categoría *</Label>
+            <Label htmlFor="category">CategorÃ­a *</Label>
             <Select 
               value={formData.categoryId} 
               onValueChange={(value) => {
@@ -478,10 +515,17 @@ export function ProductsModule() {
               }}
             >
               <SelectTrigger className={hasAttemptedSubmit && errors.categoryId ? "border-red-500" : ""}>
-                <SelectValue placeholder="Seleccionar categoría" />
+                <SelectValue placeholder="Seleccionar categorÃ­a" />
               </SelectTrigger>
               <SelectContent>
                 {availableCategories.map((category) => (
+            <Label htmlFor="category">CategorÃ­a</Label>
+            <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
+              <SelectTrigger>
+                <SelectValue placeholder="Seleccionar categorÃ­a" />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.filter(c => c !== "Todas").map((category) => (
                   <SelectItem key={category} value={category}>
                     {category}
                   </SelectItem>
@@ -507,6 +551,7 @@ export function ProductsModule() {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label htmlFor="price">Precio de Venta ($) *</Label>
+            <Label htmlFor="price">Precio de Venta ($)</Label>
             <Input
               id="price"
               type="number"
@@ -524,6 +569,13 @@ export function ProductsModule() {
           </div>
           <div>
             <Label htmlFor="cost">Costo ($) *</Label>
+              value={formData.price}
+              onChange={(e) => setFormData({ ...formData, price: parseFloat(e.target.value) })}
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="cost">Costo ($)</Label>
             <Input
               id="cost"
               type="number"
@@ -543,6 +595,10 @@ export function ProductsModule() {
                 Margen: {(((formData.price - formData.cost) / formData.price) * 100).toFixed(1)}%
               </p>
             )}
+              value={formData.cost}
+              onChange={(e) => setFormData({ ...formData, cost: parseFloat(e.target.value) })}
+              required
+            />
           </div>
         </div>
 
@@ -562,9 +618,17 @@ export function ProductsModule() {
               placeholder="0"
             />
             {hasAttemptedSubmit && errors.stock && <p className="text-sm text-red-500 mt-1">{errors.stock}</p>}
+            <Label htmlFor="stock">Stock Actual</Label>
+            <Input
+              id="stock"
+              type="number"
+              value={formData.stock}
+              onChange={(e) => setFormData({ ...formData, stock: parseInt(e.target.value) })}
+              required
+            />
           </div>
           <div>
-            <Label htmlFor="minStock">Stock Mínimo</Label>
+            <Label htmlFor="minStock">Stock MÃ­nimo</Label>
             <Input
               id="minStock"
               type="number"
@@ -572,21 +636,24 @@ export function ProductsModule() {
               value={formData.minStock}
               onChange={(e) => setFormData({ ...formData, minStock: parseInt(e.target.value) || 5 })}
               placeholder="5"
+              value={formData.minStock}
+              onChange={(e) => setFormData({ ...formData, minStock: parseInt(e.target.value) })}
+              required
             />
           </div>
         </div>
 
-        {/* Código de Barras */}
+        {/* CÃ³digo de Barras */}
         <div>
-          <Label htmlFor="barcode">Código de Barras</Label>
+          <Label htmlFor="barcode">CÃ³digo de Barras</Label>
           <Input
             id="barcode"
             value={formData.barcode}
             onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-            placeholder="Escanee o ingrese el código de barras"
+            placeholder="Escanee o ingrese el cÃ³digo de barras"
           />
           <p className="text-xs text-muted-foreground mt-1">
-            Puede usar el escáner de códigos de barras
+            Puede usar el escÃ¡ner de cÃ³digos de barras
           </p>
         </div>
 
@@ -603,7 +670,7 @@ export function ProductsModule() {
               aria-label="Este producto tiene fecha de vencimiento"
             />
             <Label htmlFor="hasExpirationDate" className="font-medium cursor-pointer">
-              📅 Este producto tiene fecha de vencimiento
+              ðŸ“… Este producto tiene fecha de vencimiento
             </Label>
           </div>
 
@@ -611,7 +678,7 @@ export function ProductsModule() {
             <div className="space-y-4 pt-2">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="manufacturingDate">Fecha de Fabricación</Label>
+                  <Label htmlFor="manufacturingDate">Fecha de FabricaciÃ³n</Label>
                   <Input
                     id="manufacturingDate"
                     type="date"
@@ -629,13 +696,13 @@ export function ProductsModule() {
                     className={!formData.expirationDate && formData.hasExpirationDate ? "border-yellow-500" : ""}
                   />
                   {!formData.expirationDate && formData.hasExpirationDate && (
-                    <p className="text-xs text-yellow-600 mt-1">⚠️ Recomendado para productos perecederos</p>
+                    <p className="text-xs text-yellow-600 mt-1">âš ï¸ Recomendado para productos perecederos</p>
                   )}
                 </div>
               </div>
 
               <div>
-                <Label htmlFor="daysToExpireAlert">Días de Alerta Anticipada</Label>
+                <Label htmlFor="daysToExpireAlert">DÃ­as de Alerta Anticipada</Label>
                 <Input
                   id="daysToExpireAlert"
                   type="number"
@@ -645,16 +712,16 @@ export function ProductsModule() {
                   placeholder="7"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Se mostrará alerta {formData.daysToExpireAlert} días antes del vencimiento
+                  Se mostrarÃ¡ alerta {formData.daysToExpireAlert} dÃ­as antes del vencimiento
                 </p>
               </div>
 
               {formData.expirationDate && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                   <p className="text-sm text-blue-800">
-                    ℹ️ <strong>Días hasta vencimiento:</strong> {
+                    â„¹ï¸ <strong>DÃ­as hasta vencimiento:</strong> {
                       Math.ceil((new Date(formData.expirationDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-                    } días
+                    } dÃ­as
                   </p>
                 </div>
               )}
@@ -662,11 +729,11 @@ export function ProductsModule() {
           )}
         </div>
 
-        {/* Sección de Imágenes */}
+        {/* SecciÃ³n de ImÃ¡genes */}
         <div className="space-y-2">
           <h4 className="font-medium flex items-center text-sm">
             <ImageIcon className="w-4 h-4 mr-2" />
-            Imágenes del Producto (Opcional)
+            ImÃ¡genes del Producto (Opcional)
           </h4>
           <ImageUploader 
             images={formData.images}
@@ -687,9 +754,15 @@ export function ProductsModule() {
               </>
             ) : (
               <>
-                {product ? "💾 Actualizar" : "✨ Crear"} Producto
+                {product ? "ðŸ’¾ Actualizar" : "âœ¨ Crear"} Producto
               </>
             )}
+        <div className="flex justify-end space-x-2">
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancelar
+          </Button>
+          <Button type="submit" className="gradient-primary">
+            {product ? "Actualizar" : "Crear"} Producto
           </Button>
         </div>
       </form>
@@ -713,9 +786,9 @@ export function ProductsModule() {
           {/* Header */}
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold tracking-tight">Gestión de Productos</h1>
+              <h1 className="text-3xl font-bold tracking-tight">GestiÃ³n de Productos</h1>
               <p className="text-muted-foreground">
-                Administra tu inventario y catálogo de productos
+                Administra tu inventario y catÃ¡logo de productos
               </p>
             </div>
             <div className="flex items-center space-x-2">
@@ -738,7 +811,7 @@ export function ProductsModule() {
                   <DialogHeader>
                     <DialogTitle>Agregar Nuevo Producto</DialogTitle>
                     <DialogDescription>
-                      Completa la información básica del producto. Los campos marcados con * son obligatorios.
+                      Completa la informaciÃ³n bÃ¡sica del producto. Los campos marcados con * son obligatorios.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="overflow-y-auto pr-2 -mr-2 max-h-[calc(85vh-140px)]">
@@ -775,6 +848,64 @@ export function ProductsModule() {
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Productos</CardTitle>
             <Package className="h-4 w-4 text-primary" />
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">GestiÃ³n de Productos</h1>
+          <p className="text-muted-foreground">
+            Administra tu inventario y catÃ¡logo de productos
+          </p>
+        </div>
+        <div className="flex items-center space-x-2">
+          <Button variant="outline" className="glass">
+            <Upload className="w-4 h-4 mr-2" />
+            Importar
+          </Button>
+          <Button variant="outline" className="glass">
+            <Download className="w-4 h-4 mr-2" />
+            Exportar
+          </Button>
+          <Dialog open={isAddingProduct} onOpenChange={setIsAddingProduct}>
+            <DialogTrigger asChild>
+              <Button className="gradient-primary">
+                <Plus className="w-4 h-4 mr-2" />
+                Nuevo Producto
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl glass">
+              <DialogHeader>
+                <DialogTitle>Agregar Nuevo Producto</DialogTitle>
+                <DialogDescription>
+                  Completa la informaciÃ³n del producto para agregarlo al inventario.
+                </DialogDescription>
+              </DialogHeader>
+              <ProductForm
+                onSave={(productData) => {
+                  const newProduct: Product = {
+                    id: Date.now().toString(),
+                    ...productData as Omit<Product, 'id' | 'createdAt'>,
+                    createdAt: new Date(),
+                  };
+                  setProducts([...products, newProduct]);
+                  setIsAddingProduct(false);
+                  toast({
+                    title: "Producto agregado",
+                    description: "El producto ha sido agregado al inventario.",
+                  });
+                }}
+                onCancel={() => setIsAddingProduct(false)}
+              />
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div className="grid gap-6 md:grid-cols-4">
+        <Card className="glass">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Productos</CardTitle>
+            <Package className="h-4 w-4 text-pos-primary" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totalProducts}</div>
@@ -785,6 +916,7 @@ export function ProductsModule() {
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Valor Total</CardTitle>
             <BarChart3 className="h-4 w-4 text-emerald-600" />
+            <BarChart3 className="h-4 w-4 text-pos-success" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">${totalValue.toFixed(2)}</div>
@@ -798,16 +930,24 @@ export function ProductsModule() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-yellow-600">{lowStockProducts.length}</div>
+            <AlertTriangle className="h-4 w-4 text-pos-warning" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-pos-warning">{lowStockProducts.length}</div>
           </CardContent>
         </Card>
 
         <Card className="glass">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Categorías</CardTitle>
+            <CardTitle className="text-sm font-medium">CategorÃ­as</CardTitle>
             <Filter className="h-4 w-4 text-blue-600" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{categories.length}</div>
+            <Filter className="h-4 w-4 text-pos-info" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{categories.length - 1}</div>
           </CardContent>
         </Card>
       </div>
@@ -817,6 +957,9 @@ export function ProductsModule() {
         <Card className="glass border-yellow-500/20">
           <CardHeader>
             <CardTitle className="text-yellow-600 flex items-center">
+        <Card className="glass border-pos-warning/20">
+          <CardHeader>
+            <CardTitle className="text-pos-warning flex items-center">
               <AlertTriangle className="w-5 h-5 mr-2" />
               Productos con Stock Bajo
             </CardTitle>
@@ -825,12 +968,13 @@ export function ProductsModule() {
             <div className="space-y-2">
               {lowStockProducts.map((product) => (
                 <div key={product.id} className="flex items-center justify-between p-2 rounded bg-yellow-100/50">
+                <div key={product.id} className="flex items-center justify-between p-2 rounded bg-pos-warning/10">
                   <div>
                     <span className="font-medium">{product.name}</span>
                     <span className="text-sm text-muted-foreground ml-2">({product.sku})</span>
                   </div>
                   <Badge variant="destructive">
-                    Stock: {product.stock} / Mín: {product.minStock}
+                    Stock: {product.stock} / MÃ­n: {product.minStock}
                   </Badge>
                 </div>
               ))}
@@ -845,7 +989,7 @@ export function ProductsModule() {
           <CardHeader>
             <CardTitle className="text-red-600 flex items-center">
               <AlertTriangle className="w-5 h-5 mr-2" />
-              ⚠️ Productos VENCIDOS
+              âš ï¸ Productos VENCIDOS
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -859,7 +1003,7 @@ export function ProductsModule() {
                     <div>
                       <div className="font-medium text-red-900">{product.name}</div>
                       <div className="text-sm text-red-700">
-                        {product.sku} • Vencido hace {daysExpired} días
+                        {product.sku} â€¢ Vencido hace {daysExpired} dÃ­as
                       </div>
                     </div>
                     <Badge className="bg-red-600">
@@ -879,7 +1023,7 @@ export function ProductsModule() {
           <CardHeader>
             <CardTitle className="text-yellow-700 flex items-center">
               <AlertTriangle className="w-5 h-5 mr-2" />
-              📅 Productos Próximos a Vencer
+              ðŸ“… Productos PrÃ³ximos a Vencer
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -893,11 +1037,11 @@ export function ProductsModule() {
                     <div>
                       <div className="font-medium text-yellow-900">{product.name}</div>
                       <div className="text-sm text-yellow-700">
-                        {product.sku} • Stock: {product.stock} unidades
+                        {product.sku} â€¢ Stock: {product.stock} unidades
                       </div>
                     </div>
                     <Badge className="bg-yellow-600">
-                      {daysUntilExpiration} día{daysUntilExpiration !== 1 ? 's' : ''} restante{daysUntilExpiration !== 1 ? 's' : ''}
+                      {daysUntilExpiration} dÃ­a{daysUntilExpiration !== 1 ? 's' : ''} restante{daysUntilExpiration !== 1 ? 's' : ''}
                     </Badge>
                   </div>
                 );
@@ -909,6 +1053,8 @@ export function ProductsModule() {
 
       {/* Filters and Search */}
       <div className="flex flex-col space-y-4">
+      {/* Filters and Search */}
+      <div className="flex space-x-4">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -924,8 +1070,9 @@ export function ProductsModule() {
             onClick={() => setSelectedCategory("Todas")}
             className={selectedCategory === "Todas" ? "gradient-primary" : "glass"}
           >
-            📦 Todas
+            ðŸ“¦ Todas
           </Button>
+        <div className="flex space-x-2">
           {categories.map((category) => (
             <Button
               key={category}
@@ -948,7 +1095,7 @@ export function ProductsModule() {
                 <tr className="border-b border-border/50">
                   <th className="text-left p-4 font-medium">Producto</th>
                   <th className="text-left p-4 font-medium">SKU</th>
-                  <th className="text-left p-4 font-medium">Categoría</th>
+                  <th className="text-left p-4 font-medium">CategorÃ­a</th>
                   <th className="text-left p-4 font-medium">Precio</th>
                   <th className="text-left p-4 font-medium">Stock</th>
                   <th className="text-left p-4 font-medium">Vencimiento</th>
@@ -961,6 +1108,7 @@ export function ProductsModule() {
                 {filteredProducts.map((product) => {
                   const margin = product.profitMargin ? (product.profitMargin * 100) : 
                     (product.price > 0 ? ((product.price - product.cost) / product.price * 100) : 0);
+                  const margin = ((product.price - product.cost) / product.price * 100);
                   const isLowStock = product.stock <= product.minStock;
                   
                   return (
@@ -978,7 +1126,7 @@ export function ProductsModule() {
                               }}
                             />
                           </div>
-                          {/* Información del producto */}
+                          {/* InformaciÃ³n del producto */}
                           <div>
                             <div className="font-medium">{product.name}</div>
                             <div className="text-sm text-muted-foreground">{product.description}</div>
@@ -989,12 +1137,16 @@ export function ProductsModule() {
                               </div>
                             )}
                           </div>
+                        <div>
+                          <div className="font-medium">{product.name}</div>
+                          <div className="text-sm text-muted-foreground">{product.description}</div>
                         </div>
                       </td>
                       <td className="p-4">
                         <Badge variant="outline">{product.sku}</Badge>
                       </td>
                       <td className="p-4">{product.categoryId}</td>
+                      <td className="p-4">{product.category}</td>
                       <td className="p-4 font-medium">${product.price}</td>
                       <td className="p-4">
                         <Badge variant={isLowStock ? "destructive" : "default"}>
@@ -1022,11 +1174,11 @@ export function ProductsModule() {
                                   {new Date(product.expirationDate).toLocaleDateString()}
                                 </Badge>
                                 {isExpired && (
-                                  <span className="text-xs text-red-600 font-medium">⚠️ Vencido</span>
+                                  <span className="text-xs text-red-600 font-medium">âš ï¸ Vencido</span>
                                 )}
                                 {isExpiringSoon && (
                                   <span className="text-xs text-yellow-600 font-medium">
-                                    📅 {Math.abs(daysUntilExpiration)}d
+                                    ðŸ“… {Math.abs(daysUntilExpiration)}d
                                   </span>
                                 )}
                               </div>
@@ -1044,6 +1196,13 @@ export function ProductsModule() {
                             <TrendingDown className="w-4 h-4 text-red-600 mr-1" />
                           )}
                           <span className={margin > 0 ? "text-emerald-600" : "text-red-600"}>
+                        <div className="flex items-center">
+                          {margin > 0 ? (
+                            <TrendingUp className="w-4 h-4 text-pos-success mr-1" />
+                          ) : (
+                            <TrendingDown className="w-4 h-4 text-pos-danger mr-1" />
+                          )}
+                          <span className={margin > 0 ? "text-pos-success" : "text-pos-danger"}>
                             {margin.toFixed(1)}%
                           </span>
                         </div>
@@ -1065,7 +1224,7 @@ export function ProductsModule() {
                               <DialogHeader>
                                 <DialogTitle>Editar Producto</DialogTitle>
                                 <DialogDescription>
-                                  Modifica la información del producto. Los campos marcados con * son obligatorios.
+                                  Modifica la informaciÃ³n del producto. Los campos marcados con * son obligatorios.
                                 </DialogDescription>
                               </DialogHeader>
                               <div className="overflow-y-auto pr-2 -mr-2 max-h-[calc(85vh-140px)]">
@@ -1078,20 +1237,44 @@ export function ProductsModule() {
                                   onCancel={() => {}}
                                 />
                               </div>
+                            <DialogContent className="max-w-2xl glass">
+                              <DialogHeader>
+                                <DialogTitle>Editar Producto</DialogTitle>
+                                <DialogDescription>
+                                  Modifica la informaciÃ³n del producto.
+                                </DialogDescription>
+                              </DialogHeader>
+                              <ProductForm
+                                product={product}
+                                onSave={(productData) => {
+                                  setProducts(products.map(p => 
+                                    p.id === product.id 
+                                      ? { ...p, ...productData }
+                                      : p
+                                  ));
+                                  toast({
+                                    title: "Producto actualizado",
+                                    description: "Los cambios han sido guardados.",
+                                  });
+                                }}
+                                onCancel={() => {}}
+                              />
                             </DialogContent>
                           </Dialog>
                           
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive">
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-pos-danger">
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent className="glass">
                               <AlertDialogHeader>
-                                <AlertDialogTitle>¿Eliminar producto?</AlertDialogTitle>
+                                <AlertDialogTitle>Â¿Eliminar producto?</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  Esta acción no se puede deshacer. El producto será marcado como inactivo en el inventario.
+                                  Esta acciÃ³n no se puede deshacer. El producto serÃ¡ marcado como inactivo en el inventario.
+                                  Esta acciÃ³n no se puede deshacer. El producto serÃ¡ eliminado permanentemente del inventario.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
@@ -1100,6 +1283,7 @@ export function ProductsModule() {
                                   onClick={() => handleDeleteProduct(product.id)}
                                   className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                 >
+                                <AlertDialogAction onClick={() => handleDeleteProduct(product.id)}>
                                   Eliminar
                                 </AlertDialogAction>
                               </AlertDialogFooter>

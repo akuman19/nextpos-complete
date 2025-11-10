@@ -53,7 +53,7 @@ export default function AdvancedPrinterModule() {
   const [isDetecting, setIsDetecting] = useState(false);
   const [activeTab, setActiveTab] = useState('detection');
   
-  // Estados para configuración manual
+  // Estados para configuraciÃ³n manual
   const [showManualConfig, setShowManualConfig] = useState(false);
   const [manualPrinter, setManualPrinter] = useState<Partial<PrinterConfig>>({
     name: '',
@@ -68,7 +68,7 @@ export default function AdvancedPrinterModule() {
   const [previewPrinterId, setPreviewPrinterId] = useState<string | null>(null);
   const [previewTemplate, setPreviewTemplate] = useState<ReceiptTemplate | null>(null);
   
-  // Estados para estadísticas
+  // Estados para estadÃ­sticas
   const [printerStats, setPrinterStats] = useState<{
     totalPrinters: number;
     connectedPrinters: number;
@@ -90,7 +90,7 @@ export default function AdvancedPrinterModule() {
     loadStats();
   }, []);
 
-  // Actualizar estadísticas cuando cambien las impresoras
+  // Actualizar estadÃ­sticas cuando cambien las impresoras
   useEffect(() => {
     updateStats();
   }, [printers, activePrinterId]);
@@ -108,7 +108,7 @@ export default function AdvancedPrinterModule() {
     setActivePrinterId(activePrinter?.id || null);
   };
 
-  // Cargar estadísticas
+  // Cargar estadÃ­sticas
   const loadStats = () => {
     const lastDetection = localStorage.getItem('lastPrinterDetection');
     setPrinterStats(prev => ({
@@ -117,7 +117,7 @@ export default function AdvancedPrinterModule() {
     }));
   };
 
-  // Actualizar estadísticas
+  // Actualizar estadÃ­sticas
   const updateStats = () => {
     const connectedCount = printers.filter(p => p.connectionStatus === 'connected').length;
     const activePrinter = printers.find(p => p.id === activePrinterId);
@@ -130,13 +130,13 @@ export default function AdvancedPrinterModule() {
     }));
   };
 
-  // Detectar impresoras automáticamente
+  // Detectar impresoras automÃ¡ticamente
   const detectPrinters = async () => {
     setIsDetecting(true);
     
     try {
       toast({
-        title: "🔍 Detectando impresoras",
+        title: "ðŸ” Detectando impresoras",
         description: "Buscando impresoras disponibles en USB, red y puertos serie..."
       });
 
@@ -166,19 +166,19 @@ export default function AdvancedPrinterModule() {
 
       setPrinters(updatedPrinters);
       
-      // Guardar timestamp de última detección
+      // Guardar timestamp de Ãºltima detecciÃ³n
       localStorage.setItem('lastPrinterDetection', new Date().toISOString());
       
       toast({
-        title: "✅ Detección completada",
+        title: "âœ… DetecciÃ³n completada",
         description: `Se encontraron ${detectedPrinters.length} impresoras disponibles`
       });
 
     } catch (error) {
       console.error('Error detecting printers:', error);
       toast({
-        title: "❌ Error en detección",
-        description: "No se pudieron detectar impresoras automáticamente",
+        title: "âŒ Error en detecciÃ³n",
+        description: "No se pudieron detectar impresoras automÃ¡ticamente",
         variant: "destructive"
       });
     } finally {
@@ -186,7 +186,7 @@ export default function AdvancedPrinterModule() {
     }
   };
 
-  // Probar conexión de impresora
+  // Probar conexiÃ³n de impresora
   const testPrinter = async (printerId: string) => {
     const printerIndex = printers.findIndex(p => p.id === printerId);
     if (printerIndex < 0) return;
@@ -201,8 +201,8 @@ export default function AdvancedPrinterModule() {
 
     try {
       toast({
-        title: "🖨️ Probando impresora",
-        description: "Enviando página de prueba..."
+        title: "ðŸ–¨ï¸ Probando impresora",
+        description: "Enviando pÃ¡gina de prueba..."
       });
 
       const success = await thermalPrinterService.testPrint(printerId);
@@ -212,19 +212,19 @@ export default function AdvancedPrinterModule() {
         ...updatedPrinters[printerIndex],
         connectionStatus: success ? 'connected' : 'error',
         lastTest: new Date(),
-        errorMessage: success ? undefined : 'Error al imprimir página de prueba'
+        errorMessage: success ? undefined : 'Error al imprimir pÃ¡gina de prueba'
       };
       
       setPrinters([...updatedPrinters]);
 
       if (success) {
         toast({
-          title: "✅ Prueba exitosa",
+          title: "âœ… Prueba exitosa",
           description: "La impresora funciona correctamente"
         });
       } else {
         toast({
-          title: "❌ Prueba fallida",
+          title: "âŒ Prueba fallida",
           description: "No se pudo imprimir en esta impresora",
           variant: "destructive"
         });
@@ -241,7 +241,7 @@ export default function AdvancedPrinterModule() {
       setPrinters([...updatedPrinters]);
 
       toast({
-        title: "❌ Error en prueba",
+        title: "âŒ Error en prueba",
         description: "Error al probar la impresora",
         variant: "destructive"
       });
@@ -255,12 +255,12 @@ export default function AdvancedPrinterModule() {
     if (success) {
       setActivePrinterId(printerId);
       toast({
-        title: "✅ Impresora configurada",
+        title: "âœ… Impresora configurada",
         description: "Impresora activa establecida correctamente"
       });
     } else {
       toast({
-        title: "❌ Error",
+        title: "âŒ Error",
         description: "No se pudo establecer la impresora activa",
         variant: "destructive"
       });
@@ -271,7 +271,7 @@ export default function AdvancedPrinterModule() {
   const addManualPrinter = () => {
     if (!manualPrinter.name || !manualPrinter.type) {
       toast({
-        title: "❌ Datos incompletos",
+        title: "âŒ Datos incompletos",
         description: "Complete todos los campos requeridos",
         variant: "destructive"
       });
@@ -301,7 +301,7 @@ export default function AdvancedPrinterModule() {
     setShowManualConfig(false);
 
     toast({
-      title: "✅ Impresora agregada",
+      title: "âœ… Impresora agregada",
       description: "Impresora configurada manualmente"
     });
   };
@@ -316,7 +316,7 @@ export default function AdvancedPrinterModule() {
     }
 
     toast({
-      title: "🗑️ Impresora eliminada",
+      title: "ðŸ—‘ï¸ Impresora eliminada",
       description: "Impresora removida del sistema"
     });
   };
@@ -364,7 +364,7 @@ export default function AdvancedPrinterModule() {
     }
   });
 
-  // Mostrar preview de impresión
+  // Mostrar preview de impresiÃ³n
   const showPrintPreview = (printerId: string) => {
     const printer = printers.find(p => p.id === printerId);
     if (!printer) return;
@@ -374,7 +374,7 @@ export default function AdvancedPrinterModule() {
     setShowPreview(true);
   };
 
-  // Obtener icono según tipo de impresora
+  // Obtener icono segÃºn tipo de impresora
   const getPrinterIcon = (type: string) => {
     switch (type) {
       case 'usb': return <Usb className="h-4 w-4" />;
@@ -411,7 +411,7 @@ export default function AdvancedPrinterModule() {
 
   return (
     <div className="space-y-6">
-      {/* Header con estadísticas */}
+      {/* Header con estadÃ­sticas */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="p-4">
@@ -455,7 +455,7 @@ export default function AdvancedPrinterModule() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Última Detección</p>
+                <p className="text-sm font-medium text-muted-foreground">Ãšltima DetecciÃ³n</p>
                 <p className="text-sm">
                   {printerStats.lastDetection 
                     ? printerStats.lastDetection.toLocaleDateString() 
@@ -474,11 +474,11 @@ export default function AdvancedPrinterModule() {
         <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="detection">
             <Search className="h-4 w-4 mr-2" />
-            Detección
+            DetecciÃ³n
           </TabsTrigger>
           <TabsTrigger value="management">
             <Settings className="h-4 w-4 mr-2" />
-            Gestión
+            GestiÃ³n
           </TabsTrigger>
           <TabsTrigger value="preview">
             <Eye className="h-4 w-4 mr-2" />
@@ -490,13 +490,13 @@ export default function AdvancedPrinterModule() {
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab: Detección de Impresoras */}
+        {/* Tab: DetecciÃ³n de Impresoras */}
         <TabsContent value="detection" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Search className="h-5 w-5" />
-                Detección Automática de Impresoras
+                DetecciÃ³n AutomÃ¡tica de Impresoras
               </CardTitle>
               <CardDescription>
                 Buscar impresoras conectadas via USB, red, Bluetooth y puertos serie
@@ -526,7 +526,7 @@ export default function AdvancedPrinterModule() {
                   onClick={() => setShowManualConfig(true)}
                 >
                   <Plus className="h-4 w-4 mr-2" />
-                  Configuración Manual
+                  ConfiguraciÃ³n Manual
                 </Button>
               </div>
 
@@ -548,7 +548,7 @@ export default function AdvancedPrinterModule() {
                   <div className="text-center py-8 text-muted-foreground">
                     <Printer className="h-12 w-12 mx-auto mb-2 opacity-50" />
                     <p>No hay impresoras configuradas</p>
-                    <p className="text-sm">Use la detección automática o configuración manual</p>
+                    <p className="text-sm">Use la detecciÃ³n automÃ¡tica o configuraciÃ³n manual</p>
                   </div>
                 ) : (
                   printers.map((printer) => (
@@ -567,9 +567,9 @@ export default function AdvancedPrinterModule() {
                               )}
                             </div>
                             <p className="text-sm text-muted-foreground">
-                              {printer.type.toUpperCase()} • {printer.paperWidth}mm
-                              {printer.connection.host && ` • ${printer.connection.host}:${printer.connection.port}`}
-                              {printer.connection.path && ` • ${printer.connection.path}`}
+                              {printer.type.toUpperCase()} â€¢ {printer.paperWidth}mm
+                              {printer.connection.host && ` â€¢ ${printer.connection.host}:${printer.connection.port}`}
+                              {printer.connection.path && ` â€¢ ${printer.connection.path}`}
                             </p>
                             {printer.errorMessage && (
                               <p className="text-sm text-red-600 flex items-center gap-1 mt-1">
@@ -579,7 +579,7 @@ export default function AdvancedPrinterModule() {
                             )}
                             {printer.lastTest && (
                               <p className="text-xs text-muted-foreground mt-1">
-                                Última prueba: {printer.lastTest.toLocaleString()}
+                                Ãšltima prueba: {printer.lastTest.toLocaleString()}
                               </p>
                             )}
                           </div>
@@ -634,13 +634,13 @@ export default function AdvancedPrinterModule() {
           </Card>
         </TabsContent>
 
-        {/* Tab: Gestión de Impresoras */}
+        {/* Tab: GestiÃ³n de Impresoras */}
         <TabsContent value="management" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Settings className="h-5 w-5" />
-                Gestión de Impresoras
+                GestiÃ³n de Impresoras
               </CardTitle>
               <CardDescription>
                 Configurar y administrar impresoras del sistema
@@ -671,7 +671,7 @@ export default function AdvancedPrinterModule() {
                           <p className="font-medium">{printer.paperWidth}mm</p>
                         </div>
                         <div>
-                          <Label className="text-muted-foreground">Conexión</Label>
+                          <Label className="text-muted-foreground">ConexiÃ³n</Label>
                           <p className="font-medium text-xs">
                             {printer.connection.host && `${printer.connection.host}:${printer.connection.port}`}
                             {printer.connection.path && printer.connection.path}
@@ -740,16 +740,16 @@ export default function AdvancedPrinterModule() {
           </Card>
         </TabsContent>
 
-        {/* Tab: Preview de Impresión */}
+        {/* Tab: Preview de ImpresiÃ³n */}
         <TabsContent value="preview" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Eye className="h-5 w-5" />
-                Preview de Impresión
+                Preview de ImpresiÃ³n
               </CardTitle>
               <CardDescription>
-                Previsualizar cómo se verán los recibos antes de imprimir
+                Previsualizar cÃ³mo se verÃ¡n los recibos antes de imprimir
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -808,7 +808,7 @@ export default function AdvancedPrinterModule() {
                       >
                         <div className="text-center space-y-1">
                           <div className="font-bold">MI NEGOCIO</div>
-                          <div>Dirección de mi negocio</div>
+                          <div>DirecciÃ³n de mi negocio</div>
                           <div>Tel: +1 234 567 8900</div>
                           <div>RFC/NIT: RFC123456789</div>
                           <div>================================</div>
@@ -835,12 +835,12 @@ export default function AdvancedPrinterModule() {
                           </div>
                           <div>================================</div>
                           <div className="text-left space-y-1">
-                            <div>Método de pago: Efectivo</div>
+                            <div>MÃ©todo de pago: Efectivo</div>
                             <div>Monto pagado: $60.00</div>
                             <div>Cambio: $2.92</div>
                           </div>
                           <div>================================</div>
-                          <div>¡Gracias por su preferencia!</div>
+                          <div>Â¡Gracias por su preferencia!</div>
                           <div>Conserve su recibo</div>
                         </div>
                       </div>
@@ -852,18 +852,18 @@ export default function AdvancedPrinterModule() {
           </Card>
         </TabsContent>
 
-        {/* Tab: Drivers e Información */}
+        {/* Tab: Drivers e InformaciÃ³n */}
         <TabsContent value="drivers" className="space-y-4">
           <PrinterDriverManager />
         </TabsContent>
       </Tabs>
 
-      {/* Modal de configuración manual */}
+      {/* Modal de configuraciÃ³n manual */}
       {showManualConfig && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <Card className="w-full max-w-md mx-4">
             <CardHeader>
-              <CardTitle>Configuración Manual de Impresora</CardTitle>
+              <CardTitle>ConfiguraciÃ³n Manual de Impresora</CardTitle>
               <CardDescription>
                 Agregue una impresora manualmente
               </CardDescription>
@@ -879,10 +879,10 @@ export default function AdvancedPrinterModule() {
               </div>
 
               <div className="space-y-2">
-                <Label>Tipo de Conexión</Label>
+                <Label>Tipo de ConexiÃ³n</Label>
                 <select
                   className="w-full px-3 py-2 border border-gray-300 rounded-md bg-background"
-                  title="Seleccionar tipo de conexión"
+                  title="Seleccionar tipo de conexiÃ³n"
                   value={manualPrinter.type}
                   onChange={(e) => setManualPrinter(prev => ({...prev, type: e.target.value as any}))}
                 >
@@ -896,7 +896,7 @@ export default function AdvancedPrinterModule() {
               {manualPrinter.type === 'network' && (
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-2">
-                    <Label>Dirección IP</Label>
+                    <Label>DirecciÃ³n IP</Label>
                     <Input
                       value={manualPrinter.connection?.host || ''}
                       onChange={(e) => setManualPrinter(prev => ({

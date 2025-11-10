@@ -7,11 +7,11 @@ import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useCountryConfig } from "@/hooks/useCountryConfig";
 import { useTickets } from "@/hooks/useTickets";
@@ -35,9 +35,8 @@ import PromotionSelector from "./PromotionSelector";
 import { cn } from "@/lib/utils";
 import {
   Search,
-  Scan,
-  Plus,
   Minus,
+  Plus,
   Trash2,
   CreditCard,
   Banknote,
@@ -64,6 +63,7 @@ import {
   RefreshCw,
   Camera,
   QrCode,
+  Scan,
   Monitor,
   Zap,
   Tag,

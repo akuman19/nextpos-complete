@@ -4,7 +4,7 @@ Un sistema de punto de venta moderno y completo desarrollado con **React + TypeS
 
 ## ✨ Características Principales
 
-### � **Sistema de Autenticación Completo**
+### 🔐 **Sistema de Autenticación Completo**
 - ✅ **Firebase Auth Real** integrado
 - ✅ **Gestión granular de roles y permisos**
 - ✅ **Sesiones activas en tiempo real**

@@ -88,17 +88,17 @@ const Dashboard: React.FC = () => {
       // Recargar datos cuando se complete una venta
       loadDashboardData();
       
-      // Mostrar notificación de actualización
+      // Mostrar notificaciÃ³n de actualizaciÃ³n
       toast({
-        title: "✅ Venta registrada",
+        title: "âœ… Venta registrada",
         description: `Meta actualizada. Total: ${currencyService.formatCurrency(data.total)}`,
         duration: 3000,
       });
     });
 
-    // Escuchar cambios de configuración de país
+    // Escuchar cambios de configuraciÃ³n de paÃ­s
     const unsubscribeCountry = eventBus.on(SystemEvents.COUNTRY_CHANGED, () => {
-      // Recargar datos cuando cambie el país
+      // Recargar datos cuando cambie el paÃ­s
       loadDashboardData();
     });
 
@@ -119,7 +119,7 @@ const Dashboard: React.FC = () => {
         salesService.getSales()
       ]);
 
-      // Calcular estadísticas
+      // Calcular estadÃ­sticas
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       
@@ -150,7 +150,7 @@ const Dashboard: React.FC = () => {
         lowStockProducts,
       });
 
-      // Set recent sales (últimas 5)
+      // Set recent sales (Ãºltimas 5)
       setRecentSales(sales.slice(0, 5));
 
       // Calculate top products by sales volume
@@ -188,7 +188,7 @@ const Dashboard: React.FC = () => {
 
       setTopProducts(topProductsData);
       
-      // Alertas dinámicas
+      // Alertas dinÃ¡micas
       const alertsList: DashboardAlert[] = [];
       if (lowStockProducts > 0) {
         alertsList.push({
@@ -202,7 +202,7 @@ const Dashboard: React.FC = () => {
       
       setAlerts(alertsList);
 
-      // Disparar eventos de notificación para alertas automáticas
+      // Disparar eventos de notificaciÃ³n para alertas automÃ¡ticas
       if (lowStockProducts > 0) {
         triggerEvent('inventory', 'low-stock', { 
           productCount: lowStockProducts,
@@ -210,7 +210,7 @@ const Dashboard: React.FC = () => {
         });
       }
 
-      // Verificar ventas del día para posibles alertas
+      // Verificar ventas del dÃ­a para posibles alertas
       if (totalSalesToday > 1000) {
         triggerEvent('sales', 'high-amount', { 
           amount: totalSalesToday,
@@ -239,14 +239,70 @@ const Dashboard: React.FC = () => {
         navigate('/productos');
         break;
       case 'info':
-        // Simular actualización disponible
-        alert('Función de actualización no implementada');
+        // Simular actualizaciÃ³n disponible
+        alert('FunciÃ³n de actualizaciÃ³n no implementada');
         break;
       default:
         break;
     }
   };
 
+
+const stats = [
+  {
+    title: "Ventas de Hoy",
+    value: "$12,435.50",
+    change: "+12.5%",
+    trend: "up",
+    icon: DollarSign,
+    color: "pos-success",
+  },
+  {
+    title: "Transacciones",
+    value: "156",
+    change: "+8.2%",
+    trend: "up",
+    icon: ShoppingCart,
+    color: "pos-primary",
+  },
+  {
+    title: "Clientes Activos",
+    value: "2,847",
+    change: "+3.1%",
+    trend: "up",
+    icon: Users,
+    color: "pos-info",
+  },
+  {
+    title: "Productos",
+    value: "1,245",
+    change: "-2 sin stock",
+    trend: "down",
+    icon: Package,
+    color: "pos-warning",
+  },
+];
+
+const recentSales = [
+  { id: "001", customer: "Ana GarcÃ­a", amount: 245.50, time: "10:30 AM", status: "completed" },
+  { id: "002", customer: "Carlos LÃ³pez", amount: 89.99, time: "10:15 AM", status: "completed" },
+  { id: "003", customer: "MarÃ­a RodrÃ­guez", amount: 156.75, time: "09:45 AM", status: "pending" },
+  { id: "004", customer: "Juan MartÃ­nez", amount: 67.20, time: "09:30 AM", status: "completed" },
+];
+
+const topProducts = [
+  { name: "CafÃ© Americano", sales: 45, revenue: 180.00 },
+  { name: "Croissant", sales: 32, revenue: 96.00 },
+  { name: "Sandwich Club", sales: 28, revenue: 210.00 },
+  { name: "Jugo Natural", sales: 24, revenue: 72.00 },
+];
+
+const alerts = [
+  { type: "warning", message: "2 productos con stock bajo", icon: AlertTriangle },
+  { type: "info", message: "ActualizaciÃ³n disponible", icon: ArrowUpRight },
+];
+
+export function Dashboard() {
   return (
     <div className="flex-1 space-y-6 p-6 animate-slide-up">
       {/* Header */}
@@ -254,7 +310,7 @@ const Dashboard: React.FC = () => {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground">
-            Resumen de actividad del día de hoy
+            Resumen de actividad del dÃ­a de hoy
           </p>
         </div>
         <div className="flex items-center space-x-2">
@@ -263,7 +319,7 @@ const Dashboard: React.FC = () => {
             Turno: 08:00 - 20:00
           </Badge>
           
-          {/* Botón de notificaciones */}
+          {/* BotÃ³n de notificaciones */}
           <Button
             variant="outline"
             size="sm"
@@ -283,6 +339,7 @@ const Dashboard: React.FC = () => {
           
           <ThemeToggle />
           <Button className="gradient-primary" onClick={handleNewSale}>
+          <Button className="gradient-primary">
             <ShoppingCart className="w-4 h-4 mr-2" />
             Nueva Venta
           </Button>
@@ -339,8 +396,8 @@ const Dashboard: React.FC = () => {
                             onClick={() => markAsRead(notification.id)}
                             className="h-6 w-6 p-0"
                           >
-                            <span className="sr-only">Marcar como leído</span>
-                            ✓
+                            <span className="sr-only">Marcar como leÃ­do</span>
+                            âœ“
                           </Button>
                         )}
                         <Button
@@ -461,6 +518,45 @@ const Dashboard: React.FC = () => {
                 <span className="text-sm">{alert.message}</span>
                 <Button variant="ghost" size="sm" className="ml-auto" onClick={() => handleAlertAction(alert.type)}>
                   {alert.type === 'success' ? 'Probar' : 'Ver'}
+      {/* Stats Grid */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {stats.map((stat, index) => {
+          const Icon = stat.icon;
+          const TrendIcon = stat.trend === "up" ? TrendingUp : TrendingDown;
+          
+          return (
+            <Card key={index} className="glass hover:shadow-elevated transition-all duration-300 animate-slide-up" style={{ animationDelay: `${index * 0.1}s` }}>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">
+                  {stat.title}
+                </CardTitle>
+                <Icon className={`h-4 w-4 text-${stat.color}`} />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{stat.value}</div>
+                <div className="flex items-center space-x-1 text-xs">
+                  <TrendIcon className={`h-3 w-3 ${stat.trend === "up" ? "text-pos-success" : "text-pos-danger"}`} />
+                  <span className={stat.trend === "up" ? "text-pos-success" : "text-pos-danger"}>
+                    {stat.change}
+                  </span>
+                  <span className="text-muted-foreground">vs ayer</span>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Alerts */}
+      {alerts.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {alerts.map((alert, index) => (
+            <Card key={index} className="glass border-pos-warning/20">
+              <CardContent className="flex items-center p-4">
+                <alert.icon className="h-5 w-5 text-pos-warning mr-3" />
+                <span className="text-sm">{alert.message}</span>
+                <Button variant="ghost" size="sm" className="ml-auto">
+                  Ver
                 </Button>
               </CardContent>
             </Card>
@@ -475,7 +571,7 @@ const Dashboard: React.FC = () => {
           <CardHeader>
             <CardTitle>Ventas Recientes</CardTitle>
             <CardDescription>
-              Últimas transacciones del día
+              Ãšltimas transacciones del dÃ­a
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -491,11 +587,18 @@ const Dashboard: React.FC = () => {
                   </div>
                   <div className="text-right">
                     <p className="font-bold">${sale.total.toFixed(2)}</p>
+                      <p className="font-medium">{sale.customer}</p>
+                      <p className="text-sm text-muted-foreground">#{sale.id} - {sale.time}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold">${sale.amount}</p>
                     <Badge 
                       variant={sale.status === "completed" ? "default" : "secondary"}
                       className="text-xs"
                     >
                       {sale.status === "completed" ? "Completada" : sale.status === "pending" ? "Pendiente" : sale.status}
+                      {sale.status === "completed" ? "Completada" : "Pendiente"}
                     </Badge>
                   </div>
                 </div>
@@ -512,7 +615,7 @@ const Dashboard: React.FC = () => {
               Top Productos
             </CardTitle>
             <CardDescription>
-              Más vendidos hoy
+              MÃ¡s vendidos hoy
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -538,3 +641,4 @@ const Dashboard: React.FC = () => {
 
 export { Dashboard };
 export default Dashboard;
+}
