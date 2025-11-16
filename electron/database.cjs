@@ -1153,6 +1153,258 @@ class ElectronDatabase {
   }
 
   /**
+   * Obtener estadísticas detalladas del sistema
+   */
+  getDetailedStats() {
+    try {
+      const salesStats = this.db.prepare(`
+        SELECT 
+          COUNT(*) as total,
+          COUNT(CASE WHEN synced = 0 THEN 1 END) as unsynced,
+          COALESCE(SUM(total), 0) as total_amount,
+          MIN(created_at) as first_sale,
+          MAX(created_at) as last_sale
+        FROM sales
+      `).get();
+
+      const productsStats = this.db.prepare(`
+        SELECT 
+          COUNT(*) as total,
+          COUNT(CASE WHEN active = 1 THEN 1 END) as active,
+          COUNT(CASE WHEN stock <= 0 THEN 1 END) as out_of_stock,
+          COALESCE(SUM(stock), 0) as total_stock
+        FROM products
+      `).get();
+
+      const customersStats = this.db.prepare(`
+        SELECT 
+          COUNT(*) as total,
+          COUNT(CASE WHEN is_active = 1 THEN 1 END) as active,
+          COALESCE(SUM(total_purchases), 0) as total_purchases
+        FROM customers
+      `).get();
+
+      const tipsStats = this.db.prepare(`
+        SELECT 
+          COUNT(*) as total,
+          COALESCE(SUM(amount), 0) as total_amount
+        FROM tips
+      `).get();
+
+      const usersStats = this.db.prepare(`
+        SELECT 
+          COUNT(*) as total,
+          COUNT(CASE WHEN active = 1 THEN 1 END) as active
+        FROM users
+      `).get();
+
+      const syncQueueCount = this.db.prepare('SELECT COUNT(*) as count FROM sync_queue WHERE synced = 0').get();
+
+      return {
+        sales: salesStats || { total: 0, unsynced: 0, total_amount: 0, first_sale: null, last_sale: null },
+        products: productsStats || { total: 0, active: 0, out_of_stock: 0, total_stock: 0 },
+        customers: customersStats || { total: 0, active: 0, total_purchases: 0 },
+        tips: tipsStats || { total: 0, total_amount: 0 },
+        users: usersStats || { total: 0, active: 0 },
+        syncQueue: syncQueueCount || { count: 0 },
+        dbSize: this.getDbSize()
+      };
+    } catch (error) {
+      console.error('❌ Error obteniendo estadísticas detalladas:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Borrar todos los datos del sistema (excepto usuarios y configuración)
+   */
+  clearAllData(options = {}) {
+    try {
+      const { keepUsers = true, keepSettings = true } = options;
+      
+      this.db.exec('BEGIN TRANSACTION');
+      
+      try {
+        // Borrar ventas
+        this.db.prepare('DELETE FROM sales').run();
+        
+        // Borrar productos
+        this.db.prepare('DELETE FROM products').run();
+        
+        // Borrar clientes
+        this.db.prepare('DELETE FROM customers').run();
+        
+        // Borrar propinas
+        this.db.prepare('DELETE FROM tips').run();
+        
+        // Borrar cola de sincronización
+        this.db.prepare('DELETE FROM sync_queue').run();
+        
+        // Borrar preguntas de seguridad si se solicita
+        if (!keepUsers) {
+          this.db.prepare('DELETE FROM security_questions').run();
+        }
+        
+        // Borrar usuarios si se solicita (excepto si keepUsers es true)
+        if (!keepUsers) {
+          this.db.prepare('DELETE FROM users').run();
+        }
+        
+        // Borrar configuración si se solicita
+        if (!keepSettings) {
+          this.db.prepare('DELETE FROM settings').run();
+        }
+        
+        // Vaciar base de datos para liberar espacio
+        this.db.exec('VACUUM');
+        
+        this.db.exec('COMMIT');
+        
+      console.log('✅ Todos los datos fueron borrados exitosamente');
+      return { success: true, message: 'Datos borrados exitosamente' };
+      } catch (error) {
+        this.db.exec('ROLLBACK');
+        throw error;
+      }
+    } catch (error) {
+      console.error('❌ Error borrando datos:', error);
+      return { success: false, message: error.message };
+    }
+  }
+
+  /**
+   * Optimizar base de datos
+   */
+  optimizeDatabase() {
+    try {
+      const startTime = Date.now();
+      
+      // Analizar tablas para mejorar el plan de consultas
+      this.db.exec('ANALYZE');
+      
+      // Reindexar todas las tablas
+      this.db.exec('REINDEX');
+      
+      // Vaciar base de datos para liberar espacio
+      this.db.exec('VACUUM');
+      
+      const duration = Date.now() - startTime;
+      
+      console.log(`✅ Base de datos optimizada en ${duration}ms`);
+      return { 
+        success: true, 
+        message: 'Base de datos optimizada exitosamente',
+        duration 
+      };
+    } catch (error) {
+      console.error('❌ Error optimizando base de datos:', error);
+      return { success: false, message: error.message };
+    }
+  }
+
+  /**
+   * Verificar integridad de la base de datos
+   */
+  verifyIntegrity() {
+    try {
+      const integrityCheck = this.db.prepare('PRAGMA integrity_check').get();
+      const foreignKeyCheck = this.db.prepare('PRAGMA foreign_key_check').all();
+      
+      const issues = [];
+      
+      if (integrityCheck && integrityCheck.integrity_check !== 'ok') {
+        issues.push('Problemas de integridad detectados');
+      }
+      
+      if (foreignKeyCheck && foreignKeyCheck.length > 0) {
+        issues.push(`Se encontraron ${foreignKeyCheck.length} violaciones de claves foráneas`);
+      }
+      
+      // Verificar consistencia de datos
+      const salesWithoutItems = this.db.prepare(`
+        SELECT COUNT(*) as count 
+        FROM sales 
+        WHERE items IS NULL OR items = ''
+      `).get();
+      
+      if (salesWithoutItems.count > 0) {
+        issues.push(`${salesWithoutItems.count} ventas sin items`);
+      }
+      
+      return {
+        status: issues.length === 0 ? 'ok' : 'issues',
+        issues: issues.length,
+        details: issues,
+        integrityCheck: integrityCheck?.integrity_check || 'unknown',
+        foreignKeyViolations: foreignKeyCheck.length
+      };
+    } catch (error) {
+      console.error('❌ Error verificando integridad:', error);
+      return {
+        status: 'error',
+        issues: 1,
+        details: [error.message],
+        integrityCheck: 'error',
+        foreignKeyViolations: 0
+      };
+    }
+  }
+
+  /**
+   * Limpiar datos antiguos
+   */
+  cleanupOldData(daysToKeep = 365) {
+    try {
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
+      const cutoffDateStr = cutoffDate.toISOString();
+      
+      let deletedCount = 0;
+      
+      // Borrar ventas antiguas que ya están sincronizadas
+      const deletedSales = this.db.prepare(`
+        DELETE FROM sales 
+        WHERE synced = 1 AND created_at < ?
+      `).run(cutoffDateStr);
+      deletedCount += deletedSales.changes;
+      
+      // Borrar items antiguos de la cola de sincronización que ya fueron sincronizados
+      const deletedSyncQueue = this.db.prepare(`
+        DELETE FROM sync_queue 
+        WHERE synced = 1 AND created_at < ?
+      `).run(cutoffDateStr);
+      deletedCount += deletedSyncQueue.changes;
+      
+      console.log(`✅ ${deletedCount} registros antiguos fueron eliminados`);
+      return { 
+        success: true, 
+        message: `${deletedCount} registros antiguos eliminados`,
+        deletedCount 
+      };
+    } catch (error) {
+      console.error('❌ Error limpiando datos antiguos:', error);
+      return { success: false, message: error.message };
+    }
+  }
+
+  /**
+   * Limpiar caché
+   */
+  clearCache() {
+    try {
+      // En SQLite, el caché se maneja automáticamente
+      // Pero podemos limpiar datos temporales y optimizar
+      this.db.exec('PRAGMA shrink_memory');
+      
+      console.log('✅ Caché limpiado');
+      return { success: true, message: 'Caché limpiado exitosamente' };
+    } catch (error) {
+      console.error('❌ Error limpiando caché:', error);
+      return { success: false, message: error.message };
+    }
+  }
+
+  /**
    * Obtener tamaño de base de datos
    */
   getDbSize() {

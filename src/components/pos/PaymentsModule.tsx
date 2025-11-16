@@ -86,18 +86,18 @@ const defaultPaymentMethods: PaymentMethod[] = [
     icon: <CreditCard className="w-4 h-4" />, 
     enabled: true, 
     fee: 0.029,
-    description: "Tarjetas de crÃ©dito y dÃ©bito",
+    description: "Tarjetas de crédito y débito",
     processingTime: 2,
     maxAmount: 50000
   },
   { 
     id: "qr_payment", 
-    name: "CÃ³digo QR", 
+    name: "Código QR", 
     type: "qr", 
     icon: <QrCode className="w-4 h-4" />, 
     enabled: true, 
     fee: 0.015,
-    description: "Pagos mediante cÃ³digo QR"
+    description: "Pagos mediante código QR"
   },
   { 
     id: "bank_transfer", 
@@ -112,13 +112,31 @@ const defaultPaymentMethods: PaymentMethod[] = [
   },
   { 
     id: "store_credit", 
-    name: "CrÃ©dito Tienda", 
+    name: "Crédito Tienda", 
     type: "credit", 
     icon: <Clock className="w-4 h-4" />, 
     enabled: true, 
     fee: 0,
     description: "Cuenta por cobrar de la tienda"
   }
+];
+
+interface PaymentMethodLegacy {
+  id: string;
+  name: string;
+  type: "cash" | "card" | "digital" | "crypto";
+  icon: any;
+  enabled: boolean;
+  fee: number;
+}
+
+const paymentMethods: PaymentMethodLegacy[] = [
+  { id: "cash", name: "Efectivo", type: "cash", icon: Banknote, enabled: true, fee: 0 },
+  { id: "card", name: "Tarjeta", type: "card", icon: CreditCard, enabled: true, fee: 2.9 },
+  { id: "apple_pay", name: "Apple Pay", type: "digital", icon: Smartphone, enabled: true, fee: 2.5 },
+  { id: "google_pay", name: "Google Pay", type: "digital", icon: Smartphone, enabled: true, fee: 2.5 },
+  { id: "paypal", name: "PayPal", type: "digital", icon: Smartphone, enabled: true, fee: 3.4 },
+  { id: "bitcoin", name: "Bitcoin", type: "crypto", icon: DollarSign, enabled: false, fee: 1.0 },
 ];
 
 const mockPayments: Payment[] = [
@@ -129,7 +147,7 @@ const mockPayments: Payment[] = [
     method: "single",
     methodDetails: "card" as PaymentMethodType,
     status: "completed",
-    customerName: "Ana GarcÃ­a",
+    customerName: "Ana García",
     timestamp: new Date("2024-01-15T10:30:00"),
     details: { cardLast4: "4567", authCode: "ABC123" },
   },
@@ -140,7 +158,7 @@ const mockPayments: Payment[] = [
     method: "single",
     methodDetails: "cash" as PaymentMethodType,
     status: "completed",
-    customerName: "Carlos LÃ³pez",
+    customerName: "Carlos López",
     timestamp: new Date("2024-01-15T10:15:00"),
     details: { cashReceived: 100, change: 10.01 },
   },
@@ -151,7 +169,7 @@ const mockPayments: Payment[] = [
     method: "single",
     methodDetails: "qr" as PaymentMethodType,
     status: "pending",
-    customerName: "MarÃ­a RodrÃ­guez",
+    customerName: "María Rodríguez",
     timestamp: new Date("2024-01-15T09:45:00"),
     details: { digitalProvider: "Apple Pay" },
   },
@@ -230,12 +248,12 @@ export function PaymentsModule() {
     if (newPayment.status === "completed") {
       toast({
         title: "Pago procesado",
-        description: `TransacciÃ³n ${newPayment.transactionId} completada exitosamente.`,
+        description: `Transacción ${newPayment.transactionId} completada exitosamente.`,
       });
     } else {
       toast({
         title: "Error en el pago",
-        description: "La transacciÃ³n no pudo ser procesada.",
+        description: "La transacción no pudo ser procesada.",
         variant: "destructive",
       });
     }
@@ -309,9 +327,9 @@ export function PaymentsModule() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">GestiÃ³n de Pagos</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Gestión de Pagos</h1>
           <p className="text-muted-foreground">
-            Procesa pagos y administra mÃ©todos de pago
+            Procesa pagos y administra métodos de pago
           </p>
         </div>
         <div className="flex items-center space-x-2">
@@ -382,7 +400,7 @@ export function PaymentsModule() {
         <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="terminal">Terminal de Pagos</TabsTrigger>
           <TabsTrigger value="mixed-payments">Pagos Mixtos</TabsTrigger>
-          <TabsTrigger value="credit-management">GestiÃ³n de CrÃ©ditos</TabsTrigger>
+          <TabsTrigger value="credit-management">Gestión de Créditos</TabsTrigger>
           <TabsTrigger value="reports">Reportes</TabsTrigger>
         </TabsList>
 
@@ -394,10 +412,10 @@ export function PaymentsModule() {
                 <CardHeader>
                   <CardTitle className="flex items-center">
                     <Calculator className="w-5 h-5 mr-2" />
-                    Terminal de Pagos MÃºltiples
+                    Terminal de Pagos Múltiples
                   </CardTitle>
                   <CardDescription>
-                    Procesa pagos simples o mixtos con mÃºltiples mÃ©todos
+                    Procesa pagos simples o mixtos con múltiples métodos
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
@@ -442,11 +460,12 @@ export function PaymentsModule() {
                               <CreditCard className="w-4 h-4 mr-2" />
                               Pago Simple
                             </CardTitle>
-                            <CardDescription>Un solo mÃ©todo de pago</CardDescription>
+                            <CardDescription>Un solo método de pago</CardDescription>
                           </CardHeader>
                           <CardContent>
                             <div className="grid grid-cols-2 gap-2">
-                              {defaultPaymentMethods.filter(m => m.enabled).slice(0, 4).map((method) => {
+                              {paymentMethods.filter(m => m.enabled).slice(0, 4).map((method) => {
+                                const Icon = method.icon;
                                 return (
                                   <Dialog key={method.id}>
                                     <DialogTrigger asChild>
@@ -456,9 +475,7 @@ export function PaymentsModule() {
                                         onClick={() => setActivePaymentMethod(method.id)}
                                       >
                                         <div className="text-center">
-                                          <div className="w-6 h-6 mx-auto mb-1 flex items-center justify-center">
-                                            {method.icon}
-                                          </div>
+                                          <Icon className="w-6 h-6 mx-auto mb-1" />
                                           <div className="text-xs font-medium">{method.name}</div>
                                         </div>
                                       </Button>
@@ -467,9 +484,7 @@ export function PaymentsModule() {
                                     <DialogContent className="glass max-w-md">
                                       <DialogHeader>
                                         <DialogTitle className="flex items-center">
-                                          <div className="w-5 h-5 mr-2 flex items-center justify-center">
-                                            {method.icon}
-                                          </div>
+                                          <Icon className="w-5 h-5 mr-2" />
                                           Pago con {method.name}
                                         </DialogTitle>
                                         <DialogDescription>
@@ -496,16 +511,14 @@ export function PaymentsModule() {
                                               </div>
                                             ) : (
                                               <div className="space-y-4">
-                                                <div className="w-12 h-12 mx-auto text-pos-primary flex items-center justify-center">
-                                                  {method.icon}
-                                                </div>
+                                                <Icon className="w-12 h-12 mx-auto text-pos-primary" />
                                                 <p className="text-lg font-bold">
                                                   ${(selectedAmount + (selectedAmount * method.fee / 100)).toFixed(2)}
                                                 </p>
                                                 <p className="text-sm text-muted-foreground">
                                                   {method.type === "card" && "Inserta o desliza la tarjeta"}
-                                                  {method.type === "qr" && "Escanea el código QR"}
-                                                  {method.type === "transfer" && "Confirma la transferencia"}
+                                                  {method.type === "digital" && "Acerca el dispositivo al lector"}
+                                                  {method.type === "crypto" && "Escanea el código QR"}
                                                 </p>
                                               </div>
                                             )}
@@ -535,7 +548,7 @@ export function PaymentsModule() {
                               <Split className="w-4 h-4 mr-2" />
                               Pago Mixto
                             </CardTitle>
-                            <CardDescription>Combina mÃºltiples mÃ©todos de pago</CardDescription>
+                            <CardDescription>Combina múltiples métodos de pago</CardDescription>
                           </CardHeader>
                           <CardContent>
                             <Dialog open={showMultiPayment} onOpenChange={setShowMultiPayment}>
@@ -547,9 +560,9 @@ export function PaymentsModule() {
                               </DialogTrigger>
                               <DialogContent className="glass max-w-4xl max-h-[90vh] overflow-y-auto">
                                 <DialogHeader>
-                                  <DialogTitle>Pago Mixto - MÃºltiples MÃ©todos</DialogTitle>
+                                  <DialogTitle>Pago Mixto - Múltiples Métodos</DialogTitle>
                                   <DialogDescription>
-                                    Divide el pago de ${selectedAmount.toFixed(2)} entre diferentes mÃ©todos
+                                    Divide el pago de ${selectedAmount.toFixed(2)} entre diferentes métodos
                                   </DialogDescription>
                                 </DialogHeader>
                                 <MultiPaymentProcessor
@@ -573,8 +586,8 @@ export function PaymentsModule() {
             <div className="space-y-6">
               <Card className="glass">
                 <CardHeader>
-                  <CardTitle>MÃ©todos Disponibles</CardTitle>
-                  <CardDescription>Configurar mÃ©todos de pago</CardDescription>
+                  <CardTitle>Métodos Disponibles</CardTitle>
+                  <CardDescription>Configurar métodos de pago</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
@@ -585,7 +598,7 @@ export function PaymentsModule() {
                           <div>
                             <div className="font-medium">{method.name}</div>
                             <div className="text-xs text-muted-foreground">
-                              {method.fee > 0 ? `${(method.fee * 100).toFixed(1)}% comisiÃ³n` : "Sin comisiÃ³n"}
+                              {method.fee > 0 ? `${(method.fee * 100).toFixed(1)}% comisión` : "Sin comisión"}
                             </div>
                           </div>
                         </div>
@@ -600,7 +613,7 @@ export function PaymentsModule() {
 
               <Card className="glass">
                 <CardHeader>
-                  <CardTitle>Resumen del DÃ­a</CardTitle>
+                  <CardTitle>Resumen del Día</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
@@ -644,7 +657,7 @@ export function PaymentsModule() {
                 Historial de Pagos Mixtos
               </CardTitle>
               <CardDescription>
-                Pagos realizados con mÃºltiples mÃ©todos
+                Pagos realizados con múltiples métodos
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -653,7 +666,7 @@ export function PaymentsModule() {
                   <Split className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
                   <h3 className="text-lg font-semibold mb-2">No hay pagos mixtos</h3>
                   <p className="text-muted-foreground">
-                    Los pagos mixtos aparecerÃ¡n aquÃ­ cuando se procesen
+                    Los pagos mixtos aparecerán aquí cuando se procesen
                   </p>
                 </div>
               ) : (
@@ -665,7 +678,7 @@ export function PaymentsModule() {
                           <div>
                             <div className="font-medium">Pago #{payment.id}</div>
                             <div className="text-sm text-muted-foreground">
-                              {payment.splits.length} mÃ©todos â€¢ {payment.createdAt.toLocaleString('es-MX')}
+                              {payment.splits.length} métodos • {payment.createdAt.toLocaleString('es-MX')}
                             </div>
                           </div>
                           <div className="text-right">
@@ -693,19 +706,37 @@ export function PaymentsModule() {
               )}
             </CardContent>
           </Card>
+
+          {/* Dialog para mostrar detalles del pago mixto */}
+          {selectedMixedPayment && (
+            <Dialog open={!!selectedMixedPayment} onOpenChange={() => setSelectedMixedPayment(null)}>
+              <DialogContent className="glass max-w-4xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Detalles del Pago Mixto</DialogTitle>
+                  <DialogDescription>
+                    Información completa del pago #{selectedMixedPayment.id}
+                  </DialogDescription>
+                </DialogHeader>
+                <MixedPaymentDetails
+                  payment={selectedMixedPayment}
+                  paymentMethods={defaultPaymentMethods}
+                />
+              </DialogContent>
+            </Dialog>
+          )}
         </TabsContent>
 
         <TabsContent value="credit-management" className="space-y-6">
           <CreditManagement
             onAccountCreated={(account) => {
               toast({
-                title: "Cuenta de crÃ©dito creada",
+                title: "Cuenta de crédito creada",
                 description: `Nueva cuenta para ${account.customerName}`
               });
             }}
             onPaymentMade={(transaction) => {
               toast({
-                title: "Pago de crÃ©dito procesado",
+                title: "Pago de crédito procesado",
                 description: `Pago de $${Math.abs(transaction.amount).toFixed(2)} registrado`
               });
             }}
@@ -719,7 +750,7 @@ export function PaymentsModule() {
                 <TrendingUp className="w-5 h-5 mr-2" />
                 Reportes de Pagos
               </CardTitle>
-              <CardDescription>AnÃ¡lisis y estadÃ­sticas de pagos</CardDescription>
+              <CardDescription>Análisis y estadísticas de pagos</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="text-center py-12">
@@ -736,24 +767,6 @@ export function PaymentsModule() {
             </CardContent>
           </Card>
         </TabsContent>
-
-        {/* Dialog para mostrar detalles del pago mixto */}
-        {selectedMixedPayment && (
-          <Dialog open={!!selectedMixedPayment} onOpenChange={() => setSelectedMixedPayment(null)}>
-            <DialogContent className="glass max-w-4xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Detalles del Pago Mixto</DialogTitle>
-                <DialogDescription>
-                  Información completa del pago #{selectedMixedPayment.id}
-                </DialogDescription>
-              </DialogHeader>
-              <MixedPaymentDetails
-                payment={selectedMixedPayment}
-                paymentMethods={defaultPaymentMethods}
-              />
-            </DialogContent>
-          </Dialog>
-        )}
       </Tabs>
 
       {/* Recent Transactions */}
@@ -770,7 +783,7 @@ export function PaymentsModule() {
                   <div>
                     <div className="font-medium">{payment.transactionId}</div>
                     <div className="text-sm text-muted-foreground">
-                      {payment.customerName || "Cliente anÃ³nimo"} â€¢ {payment.timestamp.toLocaleTimeString()}
+                      {payment.customerName || "Cliente anónimo"} • {payment.timestamp.toLocaleTimeString()}
                     </div>
                   </div>
                 </div>

@@ -28,6 +28,7 @@ import {
   Zap
 } from "lucide-react";
 import SalesAnalyticsModule from "./SalesAnalyticsModule";
+
 interface SalesData {
   date: string;
   sales: number;
@@ -56,8 +57,8 @@ const mockSalesData: SalesData[] = [
 ];
 
 const mockProductAnalytics: ProductAnalytics[] = [
-  { id: "1", name: "CafÃ© Americano", category: "Bebidas", unitsSold: 450, revenue: 2025.00, profit: 1485.00, margin: 73.3 },
-  { id: "2", name: "Croissant", category: "PanaderÃ­a", unitsSold: 320, revenue: 960.00, profit: 704.00, margin: 73.3 },
+  { id: "1", name: "Café Americano", category: "Bebidas", unitsSold: 450, revenue: 2025.00, profit: 1485.00, margin: 73.3 },
+  { id: "2", name: "Croissant", category: "Panadería", unitsSold: 320, revenue: 960.00, profit: 704.00, margin: 73.3 },
   { id: "3", name: "Sandwich Club", category: "Comida", unitsSold: 280, revenue: 2100.00, profit: 1204.00, margin: 57.3 },
   { id: "4", name: "Jugo Natural", category: "Bebidas", unitsSold: 240, revenue: 840.00, profit: 480.00, margin: 57.1 },
 ];
@@ -80,7 +81,7 @@ export function ReportsModule() {
   const totalRevenue = mockProductAnalytics.reduce((sum, product) => sum + product.revenue, 0);
   const overallMargin = (totalProfit / totalRevenue * 100);
 
-  // Funciones de exportaciÃ³n
+  // Funciones de exportación
   const exportSalesReport = () => {
     try {
       const reportData = {
@@ -114,7 +115,7 @@ export function ReportsModule() {
   const exportProductReport = () => {
     try {
       const csvContent = [
-        ['Producto', 'CategorÃ­a', 'Unidades Vendidas', 'Ingresos', 'Ganancia', 'Margen %'],
+        ['Producto', 'Categoría', 'Unidades Vendidas', 'Ingresos', 'Ganancia', 'Margen %'],
         ...mockProductAnalytics.map(product => [
           product.name,
           product.category,
@@ -133,7 +134,7 @@ export function ReportsModule() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (error) {
-      console.error('Error exportando anÃ¡lisis de productos:', error);
+      console.error('Error exportando análisis de productos:', error);
     }
   };
 
@@ -228,7 +229,7 @@ export function ReportsModule() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Reportes y Analytics</h1>
           <p className="text-muted-foreground">
-            AnÃ¡lisis detallado de ventas, productos y rendimiento
+            Análisis detallado de ventas, productos y rendimiento
           </p>
         </div>
         <div className="flex items-center space-x-2">
@@ -238,14 +239,14 @@ export function ReportsModule() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="7days">7 dÃ­as</SelectItem>
-              <SelectItem value="30days">30 dÃ­as</SelectItem>
-              <SelectItem value="90days">90 dÃ­as</SelectItem>
-              <SelectItem value="1year">1 aÃ±o</SelectItem>
+              <SelectItem value="7days">7 días</SelectItem>
+              <SelectItem value="30days">30 días</SelectItem>
+              <SelectItem value="90days">90 días</SelectItem>
+              <SelectItem value="1year">1 año</SelectItem>
             </SelectContent>
           </Select>
           
-          {/* Dropdown de exportaciÃ³n */}
+          {/* Dropdown de exportación */}
           <Popover>
             <PopoverTrigger asChild>
               <Button className="gradient-primary">
@@ -269,7 +270,7 @@ export function ReportsModule() {
                   className="w-full justify-start"
                 >
                   <Package className="w-4 h-4 mr-2" />
-                  AnÃ¡lisis de Productos (CSV)
+                  Análisis de Productos (CSV)
                 </Button>
                 <Button 
                   onClick={exportCompleteReport} 
@@ -282,10 +283,6 @@ export function ReportsModule() {
               </div>
             </PopoverContent>
           </Popover>
-          <Button className="gradient-primary">
-            <Download className="w-4 h-4 mr-2" />
-            Exportar
-          </Button>
         </div>
       </div>
 
@@ -319,7 +316,7 @@ export function ReportsModule() {
           <CardContent>
             <div className="text-2xl font-bold">{totalTransactions}</div>
             <p className="text-xs text-muted-foreground">
-              Promedio: {(totalTransactions / 7).toFixed(1)} por dÃ­a
+              Promedio: {(totalTransactions / 7).toFixed(1)} por día
             </p>
           </CardContent>
         </Card>
@@ -332,7 +329,7 @@ export function ReportsModule() {
           <CardContent>
             <div className="text-2xl font-bold">${avgTicket.toFixed(2)}</div>
             <p className="text-xs text-muted-foreground">
-              Por transacciÃ³n
+              Por transacción
             </p>
           </CardContent>
         </Card>
@@ -353,14 +350,13 @@ export function ReportsModule() {
 
       <Tabs defaultValue="sales" className="space-y-6">
         <TabsList className="grid w-full grid-cols-5">
-        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="sales">Ventas</TabsTrigger>
           <TabsTrigger value="products">Productos</TabsTrigger>
           <TabsTrigger value="customers">Clientes</TabsTrigger>
           <TabsTrigger value="performance">Rendimiento</TabsTrigger>
           <TabsTrigger value="analytics" className="flex items-center gap-2">
             <Brain className="w-4 h-4" />
-            AnÃ¡lisis IA
+            Análisis IA
           </TabsTrigger>
         </TabsList>
 
@@ -370,7 +366,7 @@ export function ReportsModule() {
             <Card className="glass lg:col-span-2">
               <CardHeader>
                 <CardTitle>Tendencia de Ventas</CardTitle>
-                <CardDescription>Ventas diarias durante los Ãºltimos 7 dÃ­as</CardDescription>
+                <CardDescription>Ventas diarias durante los últimos 7 días</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
@@ -409,7 +405,7 @@ export function ReportsModule() {
             <Card className="glass">
               <CardHeader>
                 <CardTitle>Ventas por Hora</CardTitle>
-                <CardDescription>DistribuciÃ³n durante el dÃ­a</CardDescription>
+                <CardDescription>Distribución durante el día</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
@@ -443,8 +439,8 @@ export function ReportsModule() {
         <TabsContent value="products" className="space-y-6">
           <Card className="glass">
             <CardHeader>
-              <CardTitle>AnÃ¡lisis de Productos</CardTitle>
-              <CardDescription>Rendimiento por producto y categorÃ­a</CardDescription>
+              <CardTitle>Análisis de Productos</CardTitle>
+              <CardDescription>Rendimiento por producto y categoría</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -452,7 +448,7 @@ export function ReportsModule() {
                   <thead>
                     <tr className="border-b border-border/50">
                       <th className="text-left p-4 font-medium">Producto</th>
-                      <th className="text-left p-4 font-medium">CategorÃ­a</th>
+                      <th className="text-left p-4 font-medium">Categoría</th>
                       <th className="text-right p-4 font-medium">Vendidos</th>
                       <th className="text-right p-4 font-medium">Ingresos</th>
                       <th className="text-right p-4 font-medium">Ganancia</th>
@@ -521,21 +517,21 @@ export function ReportsModule() {
 
             <Card className="glass">
               <CardHeader>
-                <CardTitle className="text-base">SatisfacciÃ³n</CardTitle>
+                <CardTitle className="text-base">Satisfacción</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center">
                   4.8 <Star className="w-4 h-4 text-pos-warning ml-1" />
                 </div>
-                <p className="text-xs text-muted-foreground">CalificaciÃ³n promedio</p>
+                <p className="text-xs text-muted-foreground">Calificación promedio</p>
               </CardContent>
             </Card>
           </div>
 
           <Card className="glass">
             <CardHeader>
-              <CardTitle>SegmentaciÃ³n de Clientes</CardTitle>
-              <CardDescription>DistribuciÃ³n por tipo de cliente</CardDescription>
+              <CardTitle>Segmentación de Clientes</CardTitle>
+              <CardDescription>Distribución por tipo de cliente</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 md:grid-cols-3">
@@ -571,15 +567,15 @@ export function ReportsModule() {
           <div className="grid gap-6 md:grid-cols-2">
             <Card className="glass">
               <CardHeader>
-                <CardTitle>MÃ©tricas de Rendimiento</CardTitle>
-                <CardDescription>Indicadores clave de operaciÃ³n</CardDescription>
+                <CardTitle>Métricas de Rendimiento</CardTitle>
+                <CardDescription>Indicadores clave de operación</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
                   {[
-                    { metric: "Tiempo promedio de transacciÃ³n", value: "2.5 min", trend: "down", good: true },
-                    { metric: "Items por transacciÃ³n", value: "3.2", trend: "up", good: true },
-                    { metric: "Tasa de conversiÃ³n", value: "78%", trend: "up", good: true },
+                    { metric: "Tiempo promedio de transacción", value: "2.5 min", trend: "down", good: true },
+                    { metric: "Items por transacción", value: "3.2", trend: "up", good: true },
+                    { metric: "Tasa de conversión", value: "78%", trend: "up", good: true },
                     { metric: "Tiempo de espera", value: "1.2 min", trend: "down", good: true },
                     { metric: "Productos devueltos", value: "0.8%", trend: "down", good: true },
                   ].map((item, index) => (
@@ -612,7 +608,7 @@ export function ReportsModule() {
                     { goal: "Ventas mensuales", current: 45000, target: 50000, unit: "$" },
                     { goal: "Nuevos clientes", current: 47, target: 60, unit: "" },
                     { goal: "Ticket promedio", current: 27.8, target: 30, unit: "$" },
-                    { goal: "SatisfacciÃ³n", current: 4.8, target: 4.5, unit: "", completed: true },
+                    { goal: "Satisfacción", current: 4.8, target: 4.5, unit: "", completed: true },
                   ].map((goal, index) => {
                     const progress = Math.min((goal.current / goal.target) * 100, 100);
                     const isCompleted = goal.completed || progress >= 100;

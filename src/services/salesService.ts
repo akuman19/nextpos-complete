@@ -19,6 +19,7 @@ import { db } from '../config/firebase';
 import { productsService } from './productsService';
 import { customersService } from './customersService';
 import { eventBus, SystemEvents } from './eventBus';
+import { ErrorHandler } from '../utils/errorHandler';
 
 export interface Sale {
   id: string;
@@ -153,8 +154,13 @@ class SalesService {
 
       return createdSale;
     } catch (error) {
-      console.error('Error creating sale:', error);
-      throw new Error('No se pudo crear la venta');
+      // Usar ErrorHandler para manejo consistente
+      const appError = ErrorHandler.handle(error, { 
+        service: 'SalesService', 
+        operation: 'createSale',
+        saleData 
+      }, false);
+      throw appError;
     }
   }
 
@@ -201,8 +207,13 @@ class SalesService {
 
       return sales;
     } catch (error) {
-      console.error('Error getting sales:', error);
-      throw new Error('No se pudieron obtener las ventas');
+      // Usar ErrorHandler para manejo consistente
+      const appError = ErrorHandler.handle(error, { 
+        service: 'SalesService', 
+        operation: 'getSales',
+        filters 
+      }, false);
+      throw appError;
     }
   }
 

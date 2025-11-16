@@ -153,8 +153,12 @@
     ],
     "extraResources": [
       {
-        "from": "build/icon.ico",
+        "from": "public/nextpos-icon.ico",
         "to": "icon.ico"
+      },
+      {
+        "from": "public/nextpos-logo.png",
+        "to": "icon.png"
       }
     ],
     "win": {
@@ -172,7 +176,7 @@
           ]
         }
       ],
-      "icon": "build/icon.ico",
+      "icon": "public/nextpos-icon.ico",
       "forceCodeSigning": false,
       "verifyUpdateCodeSignature": false,
       "signAndEditExecutable": false
@@ -186,9 +190,9 @@
       "shortcutName": "NextPOS",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": true,
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico",
+      "installerIcon": "public/nextpos-icon.ico",
+      "uninstallerIcon": "public/nextpos-icon.ico",
+      "installerHeaderIcon": "public/nextpos-icon.ico",
       "displayLanguageSelector": false,
       "multiLanguageInstaller": false,
       "perMachine": false,
@@ -204,7 +208,7 @@
         "zip"
       ],
       "category": "public.app-category.business",
-      "icon": "build/icon.icns",
+      "icon": "public/nextpos-icon.ico",
       "identity": null
     },
     "linux": {
@@ -213,7 +217,7 @@
         "deb"
       ],
       "category": "Office",
-      "icon": "build/icon.png"
+      "icon": "public/nextpos-logo.png"
     }
   }
 }

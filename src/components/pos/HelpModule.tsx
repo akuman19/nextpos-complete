@@ -40,7 +40,9 @@ import {
   PlayCircle,
   BookOpen,
   Lightbulb,
-  Star
+  Star,
+  Wrench,
+  FileText as FileTextIcon
 } from 'lucide-react';
 
 interface HelpSection {
@@ -226,6 +228,64 @@ const helpSections: HelpSection[] = [
 2. Revisa la configuración del método de pago
 3. Verifica que el monto sea correcto
 4. Intenta con otro método de pago
+
+### Errores del Sistema
+1. Ve a Mantenimiento > Registros para ver los logs de errores
+2. Revisa los logs para identificar el problema específico
+3. Si el error persiste, contacta al soporte con los logs
+4. Puedes descargar los logs desde el módulo de Mantenimiento
+    `
+  },
+  {
+    id: 'maintenance',
+    title: 'Mantenimiento del Sistema',
+    description: 'Guía de mantenimiento y optimización',
+    icon: <Wrench className="w-5 h-5" />,
+    category: 'advanced',
+    content: `
+# Mantenimiento del Sistema
+
+## Tareas de Mantenimiento Recomendadas
+
+### Limpieza Regular
+- **Limpiar Datos Antiguos**: Elimina registros antiguos para liberar espacio
+- **Limpiar Caché**: Elimina archivos temporales y caché del sistema
+- **Frecuencia**: Mensual
+
+### Optimización
+- **Optimizar Base de Datos**: Reorganiza la estructura para mejorar rendimiento
+- **Reindexar Datos**: Reconstruye índices para acelerar búsquedas
+- **Frecuencia**: Semanal o cuando notes lentitud
+
+### Respaldos
+- **Crear Respaldos**: Realiza copias de seguridad regulares
+- **Frecuencia**: Diaria o semanal según volumen de datos
+- **Ubicación**: Guarda respaldos en ubicación segura
+
+### Verificación
+- **Verificar Integridad**: Detecta inconsistencias en los datos
+- **Frecuencia**: Semanal
+
+## Logs de Errores
+
+El sistema registra automáticamente todos los errores en archivos de log:
+- **Ubicación**: Carpeta de datos de la aplicación/logs/
+- **Formato**: JSON estructurado
+- **Retención**: 7 días (se limpian automáticamente)
+
+Puedes ver y descargar los logs desde:
+- **Mantenimiento > Registros > Logs de Errores del Sistema**
+
+## Estado del Sistema
+
+Monitorea el estado del sistema desde:
+- **Mantenimiento > Estado del Sistema**
+
+Aquí puedes ver:
+- Estado de la base de datos
+- Uso de almacenamiento
+- Rendimiento (CPU, Memoria)
+- Integridad de los datos
     `
   }
 ];
@@ -357,7 +417,7 @@ export default function HelpModule() {
           <ScrollArea className="h-full">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {helpSections.map((section) => (
-                <Card key={section.id} className="glass hover:shadow-elevated transition-all cursor-pointer">
+                <Card key={section.id} className="glass hover:shadow-elevated transition-all">
                   <CardHeader>
                     <div className="flex items-center gap-3 mb-2">
                       <div className="p-2 rounded-lg bg-pos-primary/10 text-pos-primary">
@@ -368,14 +428,50 @@ export default function HelpModule() {
                     <CardDescription>{section.description}</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <Button variant="outline" className="w-full">
-                      Ver Guía
-                      <ChevronRight className="w-4 h-4 ml-2" />
-                    </Button>
+                    <div className="space-y-2">
+                      <div className="text-sm text-muted-foreground whitespace-pre-line">
+                        {section.content.split('\n').slice(0, 5).join('\n')}
+                        {section.content.split('\n').length > 5 && '...'}
+                      </div>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
             </div>
+            
+            {/* Sección de Logs (solo en Electron) */}
+            {typeof window !== 'undefined' && (window as any).electronAPI && (
+              <Card className="glass mt-4 border-l-4 border-l-pos-primary">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <FileTextIcon className="w-5 h-5" />
+                    Logs de Errores del Sistema
+                  </CardTitle>
+                  <CardDescription>
+                    Accede a los logs de errores desde el módulo de Mantenimiento
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">
+                      El sistema registra automáticamente todos los errores en archivos de log estructurados.
+                      Puedes ver y descargar estos logs desde:
+                    </p>
+                    <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1">
+                      <li>Mantenimiento {'>'} Registros {'>'} Logs de Errores del Sistema</li>
+                      <li>Los logs se guardan automáticamente por fecha</li>
+                      <li>Se limpian automáticamente después de 7 días</li>
+                    </ul>
+                    <Button variant="outline" className="w-full" asChild>
+                      <a href="#/mantenimiento">
+                        Ir a Mantenimiento
+                        <ChevronRight className="w-4 h-4 ml-2" />
+                      </a>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </ScrollArea>
         </TabsContent>
 

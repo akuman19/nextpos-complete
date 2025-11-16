@@ -51,9 +51,12 @@ devFiles.forEach(file => {
 // Verificar que existen los iconos
 console.log('\n🎨 Verificando recursos...');
 const requiredAssets = [
-  'build/icon.ico',
   'public/nextpos-icon.ico',
   'public/nextpos-logo.png'
+];
+
+const optionalAssets = [
+  'build/icon.ico'
 ];
 
 let missingAssets = false;
@@ -67,8 +70,18 @@ requiredAssets.forEach(asset => {
   }
 });
 
+optionalAssets.forEach(asset => {
+  const fullPath = path.join(__dirname, '..', asset);
+  if (fs.existsSync(fullPath)) {
+    console.log(`✅ Encontrado (opcional): ${asset}`);
+  } else {
+    console.log(`⏭️  No encontrado (opcional): ${asset}`);
+  }
+});
+
 if (missingAssets) {
   console.error('\n❌ ERROR: Faltan recursos necesarios');
+  console.error('   Asegúrate de que existan los iconos en public/');
   process.exit(1);
 }
 

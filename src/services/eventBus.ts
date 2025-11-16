@@ -51,17 +51,38 @@ export class EventBus {
   emit(event: string, data?: any): void {
     const callbacks = this.subscriptions.get(event);
     if (callbacks) {
-      callbacks.forEach(callback => {
+      callbacks.forEach((callback, index) => {
         try {
           callback(data);
         } catch (error) {
-          console.error(`Error en callback del evento ${event}:`, error);
+          // Mejor manejo de errores con logging estructurado
+          const errorMessage = `Error en callback del evento ${event} (callback #${index})`;
+          
+          // Intentar usar logger si está disponible
+          if (typeof window !== 'undefined' && (window as any).__logger) {
+            (window as any).__logger.error(errorMessage, error);
+          } else {
+            console.error(errorMessage, error);
+          }
+
+          // Emitir evento de error para que otros módulos puedan manejarlo
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('eventbus:error', {
+              detail: { event, error, callbackIndex: index }
+            }));
+          }
         }
       });
     }
 
     // También emitir como CustomEvent para compatibilidad
-    window.dispatchEvent(new CustomEvent(event, { detail: data }));
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(new CustomEvent(event, { detail: data }));
+      } catch (error) {
+        console.error(`Error al emitir CustomEvent ${event}:`, error);
+      }
+    }
   }
 
   /**

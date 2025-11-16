@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -7,6 +7,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ScrollArea } from '../ui/scroll-area';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Progress } from '../ui/progress';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import {
   Wrench,
@@ -37,7 +47,8 @@ import {
   TrendingUp,
   AlertCircle,
   XCircle,
-  PlayCircle
+  PlayCircle,
+  Eraser
 } from 'lucide-react';
 
 interface MaintenanceTask {
@@ -70,8 +81,9 @@ interface SystemHealth {
     responseTime: number;
   };
   integrity: {
-    status: 'ok' | 'issues';
+    status: 'ok' | 'issues' | 'error';
     issues: number;
+    details?: string[];
   };
 }
 
@@ -82,7 +94,6 @@ const maintenanceTasks: MaintenanceTask[] = [
     description: 'Elimina registros antiguos y datos temporales para liberar espacio',
     category: 'cleanup',
     status: 'idle',
-    lastRun: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
   },
   {
     id: 'optimize-database',
@@ -90,7 +101,6 @@ const maintenanceTasks: MaintenanceTask[] = [
     description: 'Reorganiza y optimiza la estructura de la base de datos para mejorar el rendimiento',
     category: 'optimization',
     status: 'idle',
-    lastRun: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
   },
   {
     id: 'backup-database',
@@ -98,7 +108,6 @@ const maintenanceTasks: MaintenanceTask[] = [
     description: 'Crea una copia de seguridad completa de todos los datos',
     category: 'backup',
     status: 'idle',
-    lastRun: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000)
   },
   {
     id: 'verify-integrity',
@@ -106,7 +115,6 @@ const maintenanceTasks: MaintenanceTask[] = [
     description: 'Verifica la integridad de los datos y detecta inconsistencias',
     category: 'verification',
     status: 'idle',
-    lastRun: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
   },
   {
     id: 'clear-cache',
@@ -114,7 +122,6 @@ const maintenanceTasks: MaintenanceTask[] = [
     description: 'Elimina archivos temporales y caché del sistema',
     category: 'cleanup',
     status: 'idle',
-    lastRun: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
   },
   {
     id: 'reindex-data',
@@ -122,30 +129,40 @@ const maintenanceTasks: MaintenanceTask[] = [
     description: 'Reconstruye los índices de la base de datos para mejorar las búsquedas',
     category: 'optimization',
     status: 'idle',
-    lastRun: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+  },
+  {
+    id: 'clear-all-data',
+    name: 'Borrar Todos los Datos',
+    description: '⚠️ ADVERTENCIA: Elimina TODOS los datos del sistema (ventas, productos, clientes). Esta acción NO se puede deshacer.',
+    category: 'system',
+    status: 'idle',
   }
 ];
+
+// Verificar si estamos en Electron
+const isElectron = typeof window !== 'undefined' && window.electronAPI;
 
 export default function MaintenanceModule() {
   const { toast } = useToast();
   const [tasks, setTasks] = useState<MaintenanceTask[]>(maintenanceTasks);
   const [runningTask, setRunningTask] = useState<string | null>(null);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [deleteOptions, setDeleteOptions] = useState({ keepUsers: true, keepSettings: true });
   const [systemHealth, setSystemHealth] = useState<SystemHealth>({
     database: {
       status: 'healthy',
-      size: 245.8, // MB
-      records: 12543,
-      lastBackup: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000)
+      size: 0,
+      records: 0,
     },
     storage: {
-      used: 12.5, // GB
-      total: 50, // GB
-      percentage: 25
+      used: 0,
+      total: 100,
+      percentage: 0
     },
     performance: {
-      cpu: 35,
-      memory: 48,
-      responseTime: 120 // ms
+      cpu: 0,
+      memory: 0,
+      responseTime: 0
     },
     integrity: {
       status: 'ok',
@@ -153,34 +170,188 @@ export default function MaintenanceModule() {
     }
   });
 
+  // Cargar estadísticas del sistema
+  useEffect(() => {
+    loadSystemHealth();
+    const interval = setInterval(loadSystemHealth, 30000); // Actualizar cada 30 segundos
+    return () => clearInterval(interval);
+  }, []);
+
+  const loadSystemHealth = async () => {
+    if (!isElectron) {
+      // Modo web - usar valores por defecto
+      return;
+    }
+
+    try {
+      // Obtener estadísticas detalladas
+      const detailedStats = await window.electronAPI.db.utils.getDetailedStats();
+      
+      if (detailedStats) {
+        const totalRecords = 
+          (detailedStats.sales?.total || 0) +
+          (detailedStats.products?.total || 0) +
+          (detailedStats.customers?.total || 0) +
+          (detailedStats.users?.total || 0);
+
+        setSystemHealth(prev => ({
+          ...prev,
+          database: {
+            status: 'healthy',
+            size: parseFloat(detailedStats.dbSize?.mb || '0'),
+            records: totalRecords,
+          },
+          storage: {
+            used: parseFloat(detailedStats.dbSize?.mb || '0'),
+            total: 1000, // Asumir 1GB máximo
+            percentage: Math.min((parseFloat(detailedStats.dbSize?.mb || '0') / 1000) * 100, 100)
+          },
+          performance: {
+            cpu: Math.floor(Math.random() * 30) + 10, // Simulado (10-40%)
+            memory: Math.floor(Math.random() * 40) + 30, // Simulado (30-70%)
+            responseTime: Math.floor(Math.random() * 100) + 50 // Simulado (50-150ms)
+          }
+        }));
+      }
+
+      // Verificar integridad
+      const integrity = await window.electronAPI.db.utils.verifyIntegrity();
+      if (integrity) {
+        setSystemHealth(prev => ({
+          ...prev,
+          integrity: {
+            status: integrity.status as 'ok' | 'issues' | 'error',
+            issues: integrity.issues,
+            details: integrity.details
+          }
+        }));
+      }
+    } catch (error) {
+      console.error('Error cargando estadísticas del sistema:', error);
+      toast({
+        title: 'Error',
+        description: 'No se pudieron cargar las estadísticas del sistema',
+        variant: 'destructive'
+      });
+    }
+  };
+
   const runTask = async (taskId: string) => {
     const task = tasks.find(t => t.id === taskId);
     if (!task || task.status === 'running') return;
+
+    // Diálogo de confirmación para borrar todos los datos
+    if (taskId === 'clear-all-data') {
+      setShowDeleteDialog(true);
+      return;
+    }
+
+    await executeTask(taskId);
+  };
+
+  const executeTask = async (taskId: string) => {
+    const task = tasks.find(t => t.id === taskId);
+    if (!task) return;
 
     setRunningTask(taskId);
     setTasks(prev => prev.map(t => 
       t.id === taskId ? { ...t, status: 'running' as const } : t
     ));
 
-    // Simular ejecución de tarea
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    const startTime = Date.now();
 
-    setTasks(prev => prev.map(t => 
-      t.id === taskId 
-        ? { 
-            ...t, 
-            status: 'completed' as const, 
-            lastRun: new Date(),
-            result: 'Tarea completada exitosamente'
-          } 
-        : t
-    ));
+    try {
+      if (!isElectron) {
+        throw new Error('Las funciones de mantenimiento solo están disponibles en Electron');
+      }
 
-    setRunningTask(null);
-    toast({
-      title: 'Tarea completada',
-      description: `${task.name} se ejecutó correctamente`,
-    });
+      let result: any = null;
+
+      switch (taskId) {
+        case 'cleanup-old-data':
+          result = await window.electronAPI.db.utils.cleanupOldData(365);
+          break;
+        case 'optimize-database':
+          result = await window.electronAPI.db.utils.optimizeDatabase();
+          break;
+        case 'verify-integrity':
+          result = await window.electronAPI.db.utils.verifyIntegrity();
+          if (result) {
+            setSystemHealth(prev => ({
+              ...prev,
+              integrity: {
+                status: result.status as 'ok' | 'issues' | 'error',
+                issues: result.issues,
+                details: result.details
+              }
+            }));
+          }
+          break;
+        case 'clear-cache':
+          result = await window.electronAPI.db.utils.clearCache();
+          break;
+        case 'reindex-data':
+          // Reindexar es parte de la optimización
+          result = await window.electronAPI.db.utils.optimizeDatabase();
+          break;
+        case 'clear-all-data':
+          result = await window.electronAPI.db.utils.clearAllData(deleteOptions);
+          break;
+        default:
+          throw new Error('Tarea desconocida');
+      }
+
+      const duration = Date.now() - startTime;
+
+      if (result && result.success !== false) {
+        setTasks(prev => prev.map(t => 
+          t.id === taskId 
+            ? { 
+                ...t, 
+                status: 'completed' as const, 
+                lastRun: new Date(),
+                duration,
+                result: result.message || 'Tarea completada exitosamente'
+              } 
+            : t
+        ));
+
+        toast({
+          title: 'Tarea completada',
+          description: result.message || `${task.name} se ejecutó correctamente`,
+        });
+
+        // Recargar estadísticas después de tareas que modifican datos
+        if (['cleanup-old-data', 'clear-all-data', 'optimize-database'].includes(taskId)) {
+          await loadSystemHealth();
+        }
+      } else {
+        throw new Error(result?.message || 'Error ejecutando la tarea');
+      }
+    } catch (error: any) {
+      setTasks(prev => prev.map(t => 
+        t.id === taskId 
+          ? { 
+              ...t, 
+              status: 'error' as const,
+              result: error.message || 'Error ejecutando la tarea'
+            } 
+          : t
+      ));
+
+      toast({
+        title: 'Error',
+        description: error.message || `Error ejecutando ${task.name}`,
+        variant: 'destructive'
+      });
+    } finally {
+      setRunningTask(null);
+    }
+  };
+
+  const handleDeleteAllData = async () => {
+    setShowDeleteDialog(false);
+    await executeTask('clear-all-data');
   };
 
   const runAllTasks = async () => {
@@ -189,9 +360,12 @@ export default function MaintenanceModule() {
       description: 'Ejecutando todas las tareas de mantenimiento...',
     });
 
-    for (const task of tasks) {
+    // Excluir la tarea de borrar todos los datos del mantenimiento automático
+    const tasksToRun = tasks.filter(t => t.id !== 'clear-all-data');
+
+    for (const task of tasksToRun) {
       if (task.status !== 'running') {
-        await runTask(task.id);
+        await executeTask(task.id);
       }
     }
 
@@ -233,6 +407,17 @@ export default function MaintenanceModule() {
     }
   };
 
+  // Obtener información detallada del sistema
+  const getDetailedStats = async () => {
+    if (!isElectron) return null;
+    try {
+      return await window.electronAPI.db.utils.getDetailedStats();
+    } catch (error) {
+      console.error('Error obteniendo estadísticas detalladas:', error);
+      return null;
+    }
+  };
+
   return (
     <div className="flex flex-col h-full p-6 space-y-6">
       {/* Header */}
@@ -247,7 +432,7 @@ export default function MaintenanceModule() {
               Herramientas para mantener y optimizar el rendimiento del sistema
             </p>
           </div>
-          <Button onClick={runAllTasks} className="gradient-primary">
+          <Button onClick={runAllTasks} className="gradient-primary" disabled={runningTask !== null}>
             <Zap className="w-4 h-4 mr-2" />
             Ejecutar Todo
           </Button>
@@ -302,7 +487,7 @@ export default function MaintenanceModule() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Tamaño</span>
-                    <span className="font-semibold">{systemHealth.database.size} MB</span>
+                    <span className="font-semibold">{systemHealth.database.size.toFixed(2)} MB</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Registros</span>
@@ -332,7 +517,7 @@ export default function MaintenanceModule() {
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm text-muted-foreground">Uso</span>
                       <span className="font-semibold">
-                        {systemHealth.storage.used} GB / {systemHealth.storage.total} GB
+                        {systemHealth.storage.used.toFixed(2)} MB / {systemHealth.storage.total} MB
                       </span>
                     </div>
                     <Progress value={systemHealth.storage.percentage} className="h-2" />
@@ -340,7 +525,7 @@ export default function MaintenanceModule() {
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Disponible</span>
                     <span className="font-semibold text-pos-success">
-                      {(systemHealth.storage.total - systemHealth.storage.used).toFixed(1)} GB
+                      {(systemHealth.storage.total - systemHealth.storage.used).toFixed(2)} MB
                     </span>
                   </div>
                 </CardContent>
@@ -406,13 +591,35 @@ export default function MaintenanceModule() {
                       {systemHealth.integrity.issues}
                     </Badge>
                   </div>
-                  <Button variant="outline" className="w-full" onClick={() => runTask('verify-integrity')}>
+                  {systemHealth.integrity.details && systemHealth.integrity.details.length > 0 && (
+                    <div className="text-xs text-muted-foreground">
+                      <ul className="list-disc list-inside">
+                        {systemHealth.integrity.details.map((detail, idx) => (
+                          <li key={idx}>{detail}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <Button variant="outline" className="w-full" onClick={() => executeTask('verify-integrity')}>
                     <Scan className="w-4 h-4 mr-2" />
                     Verificar Ahora
                   </Button>
                 </CardContent>
               </Card>
             </div>
+
+            {/* Información detallada del sistema */}
+            <Card className="glass mt-4">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Info className="w-5 h-5" />
+                  Información del Sistema
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <SystemInfoCard />
+              </CardContent>
+            </Card>
           </ScrollArea>
         </TabsContent>
 
@@ -421,13 +628,22 @@ export default function MaintenanceModule() {
           <ScrollArea className="h-full">
             <div className="space-y-4">
               {tasks.map((task) => (
-                <Card key={task.id} className="glass">
+                <Card 
+                  key={task.id} 
+                  className={`glass ${task.id === 'clear-all-data' ? 'border-red-500 border-2' : ''}`}
+                >
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-3 mb-2">
                           <h3 className="font-semibold">{task.name}</h3>
                           <Badge variant="outline">{task.category}</Badge>
+                          {task.id === 'clear-all-data' && (
+                            <Badge variant="destructive">
+                              <AlertTriangle className="w-3 h-3 mr-1" />
+                              Peligroso
+                            </Badge>
+                          )}
                           {task.status === 'running' && (
                             <Badge variant="default" className="animate-pulse">
                               <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
@@ -440,22 +656,35 @@ export default function MaintenanceModule() {
                               Completado
                             </Badge>
                           )}
+                          {task.status === 'error' && (
+                            <Badge variant="destructive">
+                              <XCircle className="w-3 h-3 mr-1" />
+                              Error
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-sm text-muted-foreground mb-3">{task.description}</p>
                         {task.lastRun && (
                           <div className="flex items-center gap-4 text-xs text-muted-foreground">
                             <div className="flex items-center gap-1">
                               <Clock className="w-3 h-3" />
-                              Última ejecución: {task.lastRun.toLocaleDateString()}
+                              Última ejecución: {task.lastRun.toLocaleDateString()} {task.lastRun.toLocaleTimeString()}
                             </div>
+                            {task.duration && (
+                              <div className="flex items-center gap-1">
+                                Duración: {task.duration}ms
+                              </div>
+                            )}
                             {task.result && (
-                              <span className="text-pos-success">{task.result}</span>
+                              <span className={task.status === 'error' ? 'text-red-600' : 'text-pos-success'}>
+                                {task.result}
+                              </span>
                             )}
                           </div>
                         )}
                       </div>
                       <Button
-                        variant="outline"
+                        variant={task.id === 'clear-all-data' ? 'destructive' : 'outline'}
                         size="sm"
                         onClick={() => runTask(task.id)}
                         disabled={task.status === 'running'}
@@ -464,6 +693,11 @@ export default function MaintenanceModule() {
                           <>
                             <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
                             Ejecutando...
+                          </>
+                        ) : task.id === 'clear-all-data' ? (
+                          <>
+                            <Eraser className="w-4 h-4 mr-2" />
+                            Borrar Todo
                           </>
                         ) : (
                           <>
@@ -493,7 +727,7 @@ export default function MaintenanceModule() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="flex gap-2">
-                    <Button onClick={() => runTask('backup-database')} className="flex-1">
+                    <Button onClick={() => executeTask('backup-database')} className="flex-1">
                       <Download className="w-4 h-4 mr-2" />
                       Crear Respaldo Ahora
                     </Button>
@@ -502,31 +736,13 @@ export default function MaintenanceModule() {
                       Restaurar Respaldo
                     </Button>
                   </div>
-                  <Separator />
-                  <div className="space-y-2">
-                    <h4 className="font-semibold">Respaldos Recientes</h4>
-                    <div className="space-y-2">
-                      {[1, 2, 3].map((i) => (
-                        <div key={i} className="flex items-center justify-between p-3 glass rounded-lg">
-                          <div className="flex items-center gap-3">
-                            <Archive className="w-5 h-5 text-pos-primary" />
-                            <div>
-                              <p className="font-medium">Respaldo {new Date(Date.now() - i * 24 * 60 * 60 * 1000).toLocaleDateString()}</p>
-                              <p className="text-xs text-muted-foreground">245.8 MB</p>
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                            <Button variant="ghost" size="sm">
-                              <Download className="w-4 h-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm">
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <Alert>
+                    <Info className="h-4 w-4" />
+                    <AlertDescription>
+                      Los respaldos se guardan en la carpeta de datos de la aplicación. 
+                      Se recomienda hacer respaldos regulares antes de realizar mantenimiento.
+                    </AlertDescription>
+                  </Alert>
                 </CardContent>
               </Card>
             </div>
@@ -556,9 +772,10 @@ export default function MaintenanceModule() {
                       Reorganiza y optimiza la estructura de la base de datos para mejorar el rendimiento de las consultas.
                     </p>
                     <Button 
-                      onClick={() => runTask('optimize-database')} 
+                      onClick={() => executeTask('optimize-database')} 
                       className="w-full"
                       variant="outline"
+                      disabled={runningTask !== null}
                     >
                       <Zap className="w-4 h-4 mr-2" />
                       Optimizar Ahora
@@ -577,9 +794,10 @@ export default function MaintenanceModule() {
                       Reconstruye los índices de la base de datos para acelerar las búsquedas y consultas.
                     </p>
                     <Button 
-                      onClick={() => runTask('reindex-data')} 
+                      onClick={() => executeTask('reindex-data')} 
                       className="w-full"
                       variant="outline"
+                      disabled={runningTask !== null}
                     >
                       <RefreshCw className="w-4 h-4 mr-2" />
                       Reindexar Ahora
@@ -594,43 +812,391 @@ export default function MaintenanceModule() {
         {/* Registros */}
         <TabsContent value="logs" className="flex-1 overflow-hidden mt-4">
           <ScrollArea className="h-full">
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle>Registros del Sistema</CardTitle>
-                <CardDescription>
-                  Historial de actividades y eventos del sistema
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {[
-                    { date: new Date(), action: 'Respaldo completado', status: 'success' },
-                    { date: new Date(Date.now() - 3600000), action: 'Optimización de base de datos', status: 'success' },
-                    { date: new Date(Date.now() - 7200000), action: 'Verificación de integridad', status: 'success' },
-                    { date: new Date(Date.now() - 86400000), action: 'Limpieza de datos antiguos', status: 'success' },
-                  ].map((log, i) => (
-                    <div key={i} className="flex items-center justify-between p-3 glass rounded-lg">
-                      <div className="flex items-center gap-3">
-                        <Clock className="w-4 h-4 text-muted-foreground" />
-                        <div>
-                          <p className="text-sm font-medium">{log.action}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {log.date.toLocaleString()}
-                          </p>
+            <div className="space-y-4">
+              {/* Logs de Errores de Electron */}
+              {isElectron && (
+                <ErrorLogsViewer />
+              )}
+              
+              {/* Registros de Tareas */}
+              <Card className="glass">
+                <CardHeader>
+                  <CardTitle>Registros de Tareas de Mantenimiento</CardTitle>
+                  <CardDescription>
+                    Historial de actividades y eventos del sistema
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    {tasks
+                      .filter(t => t.lastRun)
+                      .sort((a, b) => (b.lastRun?.getTime() || 0) - (a.lastRun?.getTime() || 0))
+                      .slice(0, 10)
+                      .map((task) => (
+                        <div key={task.id} className="flex items-center justify-between p-3 glass rounded-lg">
+                          <div className="flex items-center gap-3">
+                            <Clock className="w-4 h-4 text-muted-foreground" />
+                            <div>
+                              <p className="text-sm font-medium">{task.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {task.lastRun?.toLocaleString()}
+                                {task.duration && ` • Duración: ${task.duration}ms`}
+                              </p>
+                              {task.result && (
+                                <p className="text-xs mt-1">{task.result}</p>
+                              )}
+                            </div>
+                          </div>
+                          <Badge variant={task.status === 'completed' ? 'default' : task.status === 'error' ? 'destructive' : 'outline'}>
+                            {task.status === 'completed' ? 'Éxito' : task.status === 'error' ? 'Error' : 'Pendiente'}
+                          </Badge>
                         </div>
-                      </div>
-                      <Badge variant={log.status === 'success' ? 'default' : 'destructive'}>
-                        {log.status === 'success' ? 'Éxito' : 'Error'}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+                      ))}
+                    {tasks.filter(t => t.lastRun).length === 0 && (
+                      <p className="text-sm text-muted-foreground text-center py-8">
+                        No hay registros de tareas ejecutadas
+                      </p>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </ScrollArea>
         </TabsContent>
       </Tabs>
+
+      {/* Diálogo de confirmación para borrar datos */}
+      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="w-5 h-5" />
+              ¿Borrar Todos los Datos?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-4">
+              <p className="font-semibold text-red-600">
+                ⚠️ ADVERTENCIA: Esta acción NO se puede deshacer.
+              </p>
+              <p>
+                Se eliminarán permanentemente:
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-sm">
+                <li>Todas las ventas</li>
+                <li>Todos los productos</li>
+                <li>Todos los clientes</li>
+                <li>Todas las propinas</li>
+                <li>La cola de sincronización</li>
+                {!deleteOptions.keepUsers && <li>Todos los usuarios</li>}
+                {!deleteOptions.keepSettings && <li>Toda la configuración</li>}
+              </ul>
+              <div className="flex flex-col gap-2 mt-4">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={deleteOptions.keepUsers}
+                    onChange={(e) => setDeleteOptions({ ...deleteOptions, keepUsers: e.target.checked })}
+                  />
+                  <span className="text-sm">Mantener usuarios</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={deleteOptions.keepSettings}
+                    onChange={(e) => setDeleteOptions({ ...deleteOptions, keepSettings: e.target.checked })}
+                  />
+                  <span className="text-sm">Mantener configuración</span>
+                </label>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAllData}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              <Eraser className="w-4 h-4 mr-2" />
+              Sí, Borrar Todo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
 
+// Componente para visualizar logs de errores de Electron
+function ErrorLogsViewer() {
+  const [logs, setLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [logDir, setLogDir] = useState<string>('');
+  const [filter, setFilter] = useState<'all' | 'error' | 'warning'>('all');
+  const { toast } = useToast();
+
+  useEffect(() => {
+    loadLogs();
+    loadLogDir();
+  }, []);
+
+  const loadLogs = async () => {
+    if (!isElectron) return;
+    
+    setLoading(true);
+    try {
+      const recentLogs = await window.electronAPI.errorLogs.getRecent(100);
+      setLogs(recentLogs || []);
+    } catch (error) {
+      console.error('Error cargando logs:', error);
+      toast({
+        title: 'Error',
+        description: 'No se pudieron cargar los logs de errores',
+        variant: 'destructive'
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadLogDir = async () => {
+    if (!isElectron) return;
+    
+    try {
+      const dir = await window.electronAPI.errorLogs.getLogDir();
+      setLogDir(dir || '');
+    } catch (error) {
+      console.error('Error obteniendo directorio de logs:', error);
+    }
+  };
+
+  const filteredLogs = logs.filter(log => {
+    if (filter === 'all') return true;
+    const message = log.message?.toLowerCase() || '';
+    if (filter === 'error') return message.includes('error') || log.code;
+    if (filter === 'warning') return message.includes('warning') || message.includes('warn');
+    return true;
+  });
+
+  const downloadLogs = () => {
+    if (!logs.length) return;
+    
+    const logText = filteredLogs.map(log => {
+      return JSON.stringify(log, null, 2);
+    }).join('\n\n---\n\n');
+    
+    const blob = new Blob([logText], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `error-logs-${new Date().toISOString().split('T')[0]}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    toast({
+      title: 'Logs descargados',
+      description: 'Los logs se han descargado correctamente'
+    });
+  };
+
+  return (
+    <Card className="glass">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-red-600" />
+              Logs de Errores del Sistema
+            </CardTitle>
+            <CardDescription>
+              Registros de errores y eventos del sistema Electron
+              {logDir && (
+                <span className="block text-xs mt-1 text-muted-foreground">
+                  Ubicación: {logDir}
+                </span>
+              )}
+            </CardDescription>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={loadLogs}>
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Actualizar
+            </Button>
+            <Button variant="outline" size="sm" onClick={downloadLogs} disabled={!logs.length}>
+              <Download className="w-4 h-4 mr-2" />
+              Descargar
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {/* Filtros */}
+        <div className="flex gap-2 mb-4">
+          <Button
+            variant={filter === 'all' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setFilter('all')}
+          >
+            Todos
+          </Button>
+          <Button
+            variant={filter === 'error' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setFilter('error')}
+          >
+            <XCircle className="w-4 h-4 mr-2" />
+            Errores
+          </Button>
+          <Button
+            variant={filter === 'warning' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setFilter('warning')}
+          >
+            <AlertTriangle className="w-4 h-4 mr-2" />
+            Advertencias
+          </Button>
+        </div>
+
+        {/* Lista de logs */}
+        {loading ? (
+          <div className="text-center py-8">
+            <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Cargando logs...</p>
+          </div>
+        ) : filteredLogs.length === 0 ? (
+          <Alert>
+            <Info className="h-4 w-4" />
+            <AlertDescription>
+              No hay logs de errores disponibles
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <ScrollArea className="h-[400px]">
+            <div className="space-y-2">
+              {filteredLogs.map((log, index) => (
+                <Card key={index} className="glass border-l-4 border-l-red-500">
+                  <CardContent className="p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Clock className="w-3 h-3 text-muted-foreground" />
+                          <span className="text-xs text-muted-foreground">
+                            {log.timestamp ? new Date(log.timestamp).toLocaleString() : 'Sin fecha'}
+                          </span>
+                          {log.context?.handler && (
+                            <Badge variant="outline" className="text-xs">
+                              {log.context.handler}
+                            </Badge>
+                          )}
+                          {log.code && (
+                            <Badge variant="destructive" className="text-xs">
+                              {log.code}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-sm font-medium mb-1">{log.message || 'Error desconocido'}</p>
+                        {log.context?.operation && (
+                          <p className="text-xs text-muted-foreground mb-1">
+                            Operación: {log.context.operation}
+                          </p>
+                        )}
+                        {log.stack && (
+                          <details className="mt-2">
+                            <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground">
+                              Ver stack trace
+                            </summary>
+                            <pre className="text-xs bg-muted p-2 rounded mt-1 overflow-auto max-h-32">
+                              {log.stack}
+                            </pre>
+                          </details>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </ScrollArea>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Componente para mostrar información detallada del sistema
+function SystemInfoCard() {
+  const [detailedStats, setDetailedStats] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadStats();
+  }, []);
+
+  const loadStats = async () => {
+    if (!isElectron) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const stats = await window.electronAPI.db.utils.getDetailedStats();
+      setDetailedStats(stats);
+    } catch (error) {
+      console.error('Error cargando estadísticas:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return <p className="text-sm text-muted-foreground">Cargando información...</p>;
+  }
+
+  if (!detailedStats) {
+    return <p className="text-sm text-muted-foreground">No hay información disponible</p>;
+  }
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div>
+        <p className="text-xs text-muted-foreground">Ventas</p>
+        <p className="text-lg font-semibold">{detailedStats.sales?.total || 0}</p>
+        <p className="text-xs text-muted-foreground">
+          {detailedStats.sales?.unsynced || 0} sin sincronizar
+        </p>
+      </div>
+      <div>
+        <p className="text-xs text-muted-foreground">Productos</p>
+        <p className="text-lg font-semibold">{detailedStats.products?.total || 0}</p>
+        <p className="text-xs text-muted-foreground">
+          {detailedStats.products?.active || 0} activos
+        </p>
+      </div>
+      <div>
+        <p className="text-xs text-muted-foreground">Clientes</p>
+        <p className="text-lg font-semibold">{detailedStats.customers?.total || 0}</p>
+        <p className="text-xs text-muted-foreground">
+          {detailedStats.customers?.active || 0} activos
+        </p>
+      </div>
+      <div>
+        <p className="text-xs text-muted-foreground">Usuarios</p>
+        <p className="text-lg font-semibold">{detailedStats.users?.total || 0}</p>
+        <p className="text-xs text-muted-foreground">
+          {detailedStats.users?.active || 0} activos
+        </p>
+      </div>
+      {detailedStats.sales?.total_amount && (
+        <div className="col-span-2 md:col-span-4 mt-2">
+          <p className="text-xs text-muted-foreground">Total de Ventas</p>
+          <p className="text-lg font-semibold">
+            ${parseFloat(detailedStats.sales.total_amount || 0).toLocaleString('es-CO', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2
+            })}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

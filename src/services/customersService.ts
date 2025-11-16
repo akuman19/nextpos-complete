@@ -15,6 +15,7 @@ import {
   Timestamp
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { ErrorHandler } from '../utils/errorHandler';
 
 // Detectar si estamos en Electron
 const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
@@ -141,17 +142,12 @@ class CustomersService {
 
       return createdCustomer;
     } catch (error: any) {
-      console.error('❌ Error creating customer:', error);
-      console.error('Error details:', error.message, error.code);
-      
-      // Mensaje de error más específico
-      if (error.code === 'permission-denied') {
-        throw new Error('No tienes permisos para crear clientes. Verifica las reglas de Firestore.');
-      } else if (error.code === 'unavailable') {
-        throw new Error('Servicio no disponible. Verifica tu conexión a internet.');
-      } else {
-        throw new Error(`No se pudo crear el cliente: ${error.message || 'Error desconocido'}`);
-      }
+      const appError = ErrorHandler.handle(error, {
+        service: 'CustomersService',
+        operation: 'createCustomer',
+        customerData
+      }, false);
+      throw appError;
     }
   }
 
@@ -254,8 +250,12 @@ class CustomersService {
 
       return customers;
     } catch (error) {
-      console.error('Error getting customers:', error);
-      throw new Error('No se pudieron obtener los clientes');
+      const appError = ErrorHandler.handle(error, {
+        service: 'CustomersService',
+        operation: 'getCustomers',
+        filters
+      }, false);
+      throw appError;
     }
   }
 

@@ -20,6 +20,7 @@ import { Product } from '../types/inventory';
 import { eventBus, SystemEvents } from './eventBus';
 import { isDemoMode, wrapFirebaseCall } from '../config/demoConfig';
 import { demoProducts } from './electronDemoService';
+import { ErrorHandler } from '../utils/errorHandler';
 
 // Detectar si estamos en Electron
 const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
@@ -297,8 +298,11 @@ class ProductsService {
 
       return createdProduct;
     } catch (error) {
-      console.error('Error creating product:', error);
-      throw new Error('No se pudo crear el producto');
+      const appError = ErrorHandler.handle(error, {
+        service: 'ProductsService',
+        operation: 'createProduct'
+      }, false);
+      throw appError;
     }
   }
 
@@ -460,15 +464,18 @@ class ProductsService {
 
       return products;
     } catch (error) {
-      console.error('Error getting products:', error);
-      
       // En caso de error, si estamos en modo demo, retornar productos de demostración
       if (isDemoMode()) {
         console.log('🎬 Error en productos - usando datos de demostración');
         return demoProducts.map(mapDemoProductToProduct);
       }
       
-      throw new Error('No se pudieron obtener los productos');
+      const appError = ErrorHandler.handle(error, {
+        service: 'ProductsService',
+        operation: 'getProducts',
+        filters
+      }, false);
+      throw appError;
     }
   }
 
@@ -489,15 +496,18 @@ class ProductsService {
 
       return this.mapFirebaseProductToProduct(productDoc.data() as FirebaseProductDocument);
     } catch (error) {
-      console.error('Error getting product by ID:', error);
-      
       // En modo demo, buscar en productos de demostración como fallback
       if (isDemoMode()) {
         const demoProduct = demoProducts.find(p => p.id === id);
         return demoProduct ? mapDemoProductToProduct(demoProduct) : null;
       }
       
-      throw new Error('No se pudo obtener el producto');
+      const appError = ErrorHandler.handle(error, {
+        service: 'ProductsService',
+        operation: 'getProductById',
+        productId: id
+      }, false);
+      throw appError;
     }
   }
 

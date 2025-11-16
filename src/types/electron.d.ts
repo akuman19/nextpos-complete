@@ -80,7 +80,13 @@ interface ElectronAPI {
 
     utils: {
       getStats: () => Promise<any>;
+      getDetailedStats: () => Promise<any>;
       backup: (backupPath: string) => Promise<boolean>;
+      clearAllData: (options?: { keepUsers?: boolean; keepSettings?: boolean }) => Promise<{ success: boolean; message: string }>;
+      optimizeDatabase: () => Promise<{ success: boolean; message: string; duration?: number }>;
+      verifyIntegrity: () => Promise<{ status: string; issues: number; details: string[]; integrityCheck: string; foreignKeyViolations: number }>;
+      cleanupOldData: (daysToKeep?: number) => Promise<{ success: boolean; message: string; deletedCount?: number }>;
+      clearCache: () => Promise<{ success: boolean; message: string }>;
     };
   };
 }

@@ -1,0 +1,89 @@
+import { useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import { format } from "date-fns";
+import {
+  BarChart3,
+  TrendingUp,
+  TrendingDown,
+  Download,
+  Calendar as CalendarIcon,
+  DollarSign,
+  ShoppingCart,
+  Users,
+  Package,
+  Clock,
+  Star,
+  FileText,
+  PieChart,
+  Activity,
+  Brain,
+  Target,
+  Zap
+} from "lucide-react";
+import SalesAnalyticsModule from "./SalesAnalyticsModule";
+
+// ... (rest of the imports and interfaces)
+
+export function ReportsModule() {
+  const [dateRange, setDateRange] = useState<{ from?: Date; to?: Date } | undefined>({
+    from: new Date(2024, 0, 1),
+    to: new Date()
+  });
+  const [reportPeriod, setReportPeriod] = useState("7days");
+
+  // ... (rest of the state and functions)
+
+  return (
+    <div className="flex-1 space-y-6 p-6 animate-slide-up">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        {/* ... header content ... */}
+      </div>
+
+      {/* KPIs Overview */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {/* ... KPI cards ... */}
+      </div>
+
+      <Tabs defaultValue="sales" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-5">
+          <TabsTrigger value="sales">Ventas</TabsTrigger>
+          <TabsTrigger value="products">Productos</TabsTrigger>
+          <TabsTrigger value="customers">Clientes</TabsTrigger>
+          <TabsTrigger value="performance">Rendimiento</TabsTrigger>
+          <TabsTrigger value="analytics" className="flex items-center gap-2">
+            <Brain className="w-4 h-4" />
+            Análisis IA
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="sales" className="space-y-6">
+          {/* ... sales content ... */}
+        </TabsContent>
+
+        <TabsContent value="products" className="space-y-6">
+          {/* ... products content ... */}
+        </TabsContent>
+
+        <TabsContent value="customers" className="space-y-6">
+          {/* ... customers content ... */}
+        </TabsContent>
+
+        <TabsContent value="performance" className="space-y-6">
+          {/* ... performance content ... */}
+        </TabsContent>
+
+        <TabsContent value="analytics" className="space-y-6">
+          <SalesAnalyticsModule />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

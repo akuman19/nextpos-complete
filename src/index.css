@@ -4,7 +4,6 @@
 
 /* POS Sistema Futurista - Design System */
 
-<<<<<<< HEAD
 /* Desactivar selección de texto y comportamientos de navegador */
 * {
   -webkit-user-select: none;
@@ -45,8 +44,6 @@ a {
   cursor: pointer;
 }
 
-=======
->>>>>>> 647f81d406af307230ce8c36585b3700a919e18e
 @layer base {
   :root {
     /* Futuristic Color Palette */
@@ -114,7 +111,6 @@ a {
   }
 
   .light {
-<<<<<<< HEAD
     /* 🎨 Tema Claro Moderno - Inspirado en Linear/Vercel/Stripe */
     
     /* Fondos base - Blanco puro con sutiles variaciones */
@@ -185,26 +181,6 @@ a {
     --pos-warning: 43.3 96.4% 56.3%;  /* Amarillo */
     --pos-danger: 0 84.2% 60.2%;  /* Rojo */
     --pos-info: 199.89 89.01% 48.04%;  /* Azul info */
-=======
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --glass-bg: 0 0% 100% / 0.8;
-    --glass-border: 240 5.9% 90% / 0.3;
-    --shadow-card: 0 4px 16px hsl(240 5.9% 10% / 0.05);
-    --shadow-elevated: 0 8px 32px hsl(240 5.9% 10% / 0.08);
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
->>>>>>> 647f81d406af307230ce8c36585b3700a919e18e
   }
 }
 
@@ -220,15 +196,11 @@ a {
   /* Glass morphism utility */
   .glass {
     background: hsla(var(--glass-bg));
-<<<<<<< HEAD
     -webkit-backdrop-filter: blur(20px);
-=======
->>>>>>> 647f81d406af307230ce8c36585b3700a919e18e
     backdrop-filter: blur(20px);
     border: 1px solid hsla(var(--glass-border));
   }
 
-<<<<<<< HEAD
   /* Mejoras específicas para modo claro - Paleta Gris/Ébano */
   .light .glass {
     border: 1px solid hsl(0 0% 85%);
@@ -289,8 +261,6 @@ a {
     color: hsl(0 0% 15%);
   }
 
-=======
->>>>>>> 647f81d406af307230ce8c36585b3700a919e18e
   /* Gradient utilities */
   .gradient-primary {
     background: var(--gradient-primary);
@@ -304,7 +274,6 @@ a {
     background: var(--gradient-card);
   }
 
-<<<<<<< HEAD
   /* Scrollbars orgánicos del sistema con mejoras sutiles */
   ::-webkit-scrollbar {
     width: 12px;
@@ -410,24 +379,6 @@ a {
 
   .scrollbar-none::-webkit-scrollbar {
     display: none;
-=======
-  /* Custom scrollbar */
-  ::-webkit-scrollbar {
-    width: 8px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: hsl(var(--muted-foreground));
-    border-radius: 4px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--primary));
->>>>>>> 647f81d406af307230ce8c36585b3700a919e18e
   }
 
   /* Animations */
@@ -469,7 +420,6 @@ a {
   .animate-slide-in-right {
     animation: slide-in-right 0.3s ease-out;
   }
-<<<<<<< HEAD
 
   /* Animación para la barra de progreso de notificaciones */
   @keyframes shrink {
@@ -581,6 +531,4 @@ a {
   .light .divider {
     border-color: hsl(0 0% 82%);
   }
-=======
->>>>>>> 647f81d406af307230ce8c36585b3700a919e18e
 }

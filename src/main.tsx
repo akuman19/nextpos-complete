@@ -1,6 +1,6 @@
 /**
  * NextPOS - Sistema de Punto de Venta Completo
- * Â© 2025 Mauricio Vargas. Todos los derechos reservados.
+ * © 2025 Mauricio Vargas. Todos los derechos reservados.
  * Desarrollado por Mauricio Vargas
  */
 
@@ -9,7 +9,7 @@ import App from "./App.tsx";
 import "./index.css";
 import { initializeProductionConfig } from "./config/productionConfig";
 
-// Inicializar configuraciÃ³n de producciÃ³n
+// Inicializar configuración de producción
 initializeProductionConfig();
 
 createRoot(document.getElementById("root")!).render(<App />);
