@@ -762,14 +762,14 @@ const AuditModule: React.FC = () => {
                 <div>
                   <Label>Módulo</Label>
                   <Select
-                    value={filters.module || ''}
-                    onValueChange={(value) => setFilters(prev => ({ ...prev, module: value || undefined }))}
+                    value={filters.module || 'all'}
+                    onValueChange={(value) => setFilters(prev => ({ ...prev, module: value === 'all' ? undefined : value }))}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Todos los módulos" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Todos los módulos</SelectItem>
+                      <SelectItem value="all">Todos los módulos</SelectItem>
                       <SelectItem value="ventas">Ventas</SelectItem>
                       <SelectItem value="inventario">Inventario</SelectItem>
                       <SelectItem value="usuarios">Usuarios</SelectItem>
@@ -784,14 +784,14 @@ const AuditModule: React.FC = () => {
                 <div>
                   <Label>Severidad</Label>
                   <Select
-                    value={filters.severity || ''}
-                    onValueChange={(value) => setFilters(prev => ({ ...prev, severity: value || undefined }))}
+                    value={filters.severity || 'all'}
+                    onValueChange={(value) => setFilters(prev => ({ ...prev, severity: value === 'all' ? undefined : value }))}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Todas las severidades" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Todas las severidades</SelectItem>
+                      <SelectItem value="all">Todas las severidades</SelectItem>
                       <SelectItem value="low">Baja</SelectItem>
                       <SelectItem value="medium">Media</SelectItem>
                       <SelectItem value="high">Alta</SelectItem>
@@ -803,14 +803,14 @@ const AuditModule: React.FC = () => {
                 <div>
                   <Label>Estado</Label>
                   <Select
-                    value={filters.status || ''}
-                    onValueChange={(value) => setFilters(prev => ({ ...prev, status: value || undefined }))}
+                    value={filters.status || 'all'}
+                    onValueChange={(value) => setFilters(prev => ({ ...prev, status: value === 'all' ? undefined : value }))}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Todos los estados" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Todos los estados</SelectItem>
+                      <SelectItem value="all">Todos los estados</SelectItem>
                       <SelectItem value="success">Éxito</SelectItem>
                       <SelectItem value="error">Error</SelectItem>
                       <SelectItem value="warning">Advertencia</SelectItem>

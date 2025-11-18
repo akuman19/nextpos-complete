@@ -390,7 +390,7 @@ export class SalesAnalyticsService {
         
         const users = await wrapFirebaseCall(async () => {
           const { authService } = await import('./authService');
-          return await authService.getUsers();
+          return await authService.getAllUsers();
         }, []);
         
         realProducts = products || [];
