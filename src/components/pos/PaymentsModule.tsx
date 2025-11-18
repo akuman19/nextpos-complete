@@ -90,15 +90,7 @@ const defaultPaymentMethods: PaymentMethod[] = [
     processingTime: 2,
     maxAmount: 50000
   },
-  { 
-    id: "qr_payment", 
-    name: "Código QR", 
-    type: "qr", 
-    icon: <QrCode className="w-4 h-4" />, 
-    enabled: true, 
-    fee: 0.015,
-    description: "Pagos mediante código QR"
-  },
+  // Código QR eliminado - requiere servicios online (WhatsApp Pay, SPEI QR)
   { 
     id: "bank_transfer", 
     name: "Transferencia", 
@@ -130,13 +122,11 @@ interface PaymentMethodLegacy {
   fee: number;
 }
 
+// Métodos de pago online eliminados - sistema local únicamente
 const paymentMethods: PaymentMethodLegacy[] = [
   { id: "cash", name: "Efectivo", type: "cash", icon: Banknote, enabled: true, fee: 0 },
   { id: "card", name: "Tarjeta", type: "card", icon: CreditCard, enabled: true, fee: 2.9 },
-  { id: "apple_pay", name: "Apple Pay", type: "digital", icon: Smartphone, enabled: true, fee: 2.5 },
-  { id: "google_pay", name: "Google Pay", type: "digital", icon: Smartphone, enabled: true, fee: 2.5 },
-  { id: "paypal", name: "PayPal", type: "digital", icon: Smartphone, enabled: true, fee: 3.4 },
-  { id: "bitcoin", name: "Bitcoin", type: "crypto", icon: DollarSign, enabled: false, fee: 1.0 },
+  // Métodos de pago online eliminados: Apple Pay, Google Pay, PayPal, Bitcoin
 ];
 
 const mockPayments: Payment[] = [

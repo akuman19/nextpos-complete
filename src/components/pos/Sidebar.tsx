@@ -22,7 +22,7 @@ import {
   FileText,
   Scan,
   PackageCheck,
-  Webhook,
+  // Webhook, // Eliminado - sistema local únicamente
   UserCog,
   Wrench,
   HelpCircle,
@@ -114,27 +114,7 @@ const navigationGroups = [
         icon: Wallet,
         permission: { resource: "sales", action: "read" }
       },
-      // Pagos, Demo Pagos y Pagos Reales solo para versión web (no Electron)
-      ...((typeof window !== 'undefined' && !window.electronAPI) ? [
-        { 
-          name: "Pagos", 
-          href: "/pagos", 
-          icon: CreditCard,
-          permission: { resource: "sales", action: "read" }
-        },
-        { 
-          name: "Demo Pagos", 
-          href: "/demo-pagos", 
-          icon: Split,
-          permission: { resource: "sales", action: "create" }
-        },
-        { 
-          name: "Pagos Reales", 
-          href: "/pagos-reales", 
-          icon: CreditCard,
-          permission: { resource: "sales", action: "create" }
-        },
-      ] : []),
+      // Pagos online eliminados - sistema local únicamente
     ]
   },
   {
@@ -175,19 +155,14 @@ const navigationGroups = [
         icon: Printer,
         permission: { resource: "config", action: "manage" }
       },
-      // Plantillas y Webhooks solo en versión web (no Electron)
+      // Plantillas solo en versión web (no Electron)
+      // Webhooks eliminado - sistema local únicamente
       ...((typeof window !== 'undefined' && !window.electronAPI) ? [
         { 
           name: "Plantillas", 
           href: "/plantillas-recibo", 
           icon: FileText,
           permission: { resource: "config", action: "manage" }
-        },
-        {
-          name: "Webhooks", 
-          href: "/webhooks", 
-          icon: Webhook,
-          adminOnly: true
         }
       ] : []),
       { 

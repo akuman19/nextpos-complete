@@ -97,19 +97,19 @@ export function TicketTabs({
                     )}
                   </div>
                   
-                  {tickets.length > 1 && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 -mr-1"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteTicket(ticket.id);
-                      }}
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 -mr-1 hover:bg-destructive/10 hover:text-destructive"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      onDeleteTicket(ticket.id);
+                    }}
+                    title="Cerrar ticket"
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
                 </div>
 
                 {/* Info del ticket */}

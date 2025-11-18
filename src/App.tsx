@@ -42,9 +42,11 @@ const HardwareModule = lazy(() => import("./components/pos/HardwareModule"));
 const ConfigurationModule = lazy(() => import("./components/pos/ConfigurationModule"));
 const BarcodeModule = lazy(() => import("./components/pos/BarcodeModule"));
 const ReceptionModule = lazy(() => import("./components/pos/ReceptionModule"));
-const PaymentSystemDemo = lazy(() => import("./components/pos/PaymentSystemDemo").then(m => ({ default: m.PaymentSystemDemo })));
-const RealPaymentModule = lazy(() => import("./components/pos/RealPaymentModule").then(m => ({ default: m.RealPaymentModule })));
-const WebhookManagementModule = lazy(() => import("./components/pos/WebhookManagementModule"));
+// Módulos de pagos online eliminados - sistema local únicamente
+// const PaymentSystemDemo = lazy(() => import("./components/pos/PaymentSystemDemo").then(m => ({ default: m.PaymentSystemDemo })));
+// const RealPaymentModule = lazy(() => import("./components/pos/RealPaymentModule").then(m => ({ default: m.RealPaymentModule })));
+// WebhookManagementModule eliminado - sistema local únicamente
+// const WebhookManagementModule = lazy(() => import("./components/pos/WebhookManagementModule"));
 const PrinterConfigurationModule = lazy(() => import("./components/pos/PrinterConfigurationModule").then(m => ({ default: m.PrinterConfigurationModule })));
 const ReceiptTemplateEditor = lazy(() => import("./components/pos/ReceiptTemplateEditor").then(m => ({ default: m.ReceiptTemplateEditor })));
 const UserProfileModule = lazy(() => import("./components/pos/UserProfileModule").then(m => ({ default: m.UserProfileModule })));
@@ -220,18 +222,7 @@ const AppContent = () => {
               </POSLayout>
             } 
           />
-          <Route 
-            path="/webhooks" 
-            element={
-              <POSLayout>
-                <Suspense fallback={<LoadingFallback message="Cargando webhooks..." />}>
-                  <div className="p-6">
-                    <WebhookManagementModule />
-                  </div>
-                </Suspense>
-              </POSLayout>
-            } 
-          />
+          {/* Ruta de webhooks eliminada - sistema local únicamente */}
           <Route 
             path="/promociones" 
             element={
@@ -266,26 +257,7 @@ const AppContent = () => {
               </POSLayout>
             } 
           />
-          <Route 
-            path="/demo-pagos" 
-            element={
-              <POSLayout>
-                <Suspense fallback={<LoadingFallback message="Cargando demo de pagos..." />}>
-                  <PaymentSystemDemo />
-                </Suspense>
-              </POSLayout>
-            } 
-          />
-          <Route 
-            path="/pagos-reales" 
-            element={
-              <POSLayout>
-                <Suspense fallback={<LoadingFallback message="Cargando pagos reales..." />}>
-                  <RealPaymentModule />
-                </Suspense>
-              </POSLayout>
-            } 
-          />
+          {/* Rutas de pagos online eliminadas - sistema local únicamente */}
           <Route 
             path="/impresoras" 
             element={

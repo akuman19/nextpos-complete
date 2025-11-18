@@ -33,7 +33,8 @@ import {
 // Importar módulos específicos
 import CountryConfigModule from './CountryConfigModule';
 import { PrintingManagementModule } from './PrintingManagementModule';
-import { PaymentGatewayConfiguration } from './PaymentGatewayConfiguration';
+// Import de PaymentGatewayConfiguration eliminado - sistema local únicamente
+// import { PaymentGatewayConfiguration } from './PaymentGatewayConfiguration';
 import SimpleInvoiceDesigner from './SimpleInvoiceDesigner';
 import AdvancedPrinterModule from './AdvancedPrinterModule';
 import NotificationManagementModule from './NotificationManagementModule';
@@ -1376,21 +1377,7 @@ export default function ConfigurationModule() {
             </CardContent>
           </Card>
 
-          {/* Configuración de Pasarelas de Pago */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-5 w-5" />
-                Pasarelas de Pago
-              </CardTitle>
-              <CardDescription>
-                Configura las integraciones con pasarelas de pago reales
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <PaymentGatewayConfiguration />
-            </CardContent>
-          </Card>
+          {/* Configuración de Pasarelas de Pago eliminada - sistema local únicamente */}
         </TabsContent>
 
         <TabsContent value="printer" className="space-y-4">

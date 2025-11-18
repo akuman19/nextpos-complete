@@ -73,16 +73,7 @@ const defaultPaymentMethods: PaymentMethod[] = [
     processingTime: 2,
     maxAmount: 50000
   },
-  {
-    id: 'qr_code',
-    name: 'Código QR',
-    type: 'qr',
-    icon: <QrCode className="w-4 h-4" />,
-    enabled: true,
-    fee: 0.015,
-    description: 'Pagos mediante código QR',
-    processingTime: 1
-  },
+  // Código QR eliminado - requiere servicios online (WhatsApp Pay, SPEI QR)
   {
     id: 'bank_transfer',
     name: 'Transferencia',
