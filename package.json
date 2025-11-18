@@ -32,7 +32,7 @@
     "electron:build:win": "npm run build:production && electron-builder --win",
     "electron:build:mac": "npm run build:production && electron-builder --mac",
     "electron:build:linux": "npm run build:production && electron-builder --linux",
-    "postinstall": "node scripts/skip-electron-rebuild.js"
+    "postinstall": "node -e \"if (!process.env.VERCEL && !process.env.CI) { try { require('child_process').execSync('electron-rebuild', { stdio: 'inherit' }); } catch(e) { console.log('electron-rebuild skipped'); } } else { console.log('Skipping electron-rebuild in Vercel/CI'); }\""
   },
   "dependencies": {
     "@dataconnect/generated": "file:src/dataconnect-generated",
