@@ -48,7 +48,7 @@ import { ProductProfitability } from "./ProductProfitability";
 import { productsService } from "@/services/productsService";
 import { type Product } from "@/types/inventory";
 import { usePagination } from "@/hooks/usePagination";
-import { Pagination } from "@/components/ui/Pagination";
+import { Pagination } from "@/components/ui/pagination";
 
 export function ProductsModule() {
   const [products, setProducts] = useState<Product[]>([]);

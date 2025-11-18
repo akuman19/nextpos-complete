@@ -34,7 +34,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { customersService, type Customer } from "@/services/customersService";
 import { usePagination } from "@/hooks/usePagination";
-import { Pagination } from "@/components/ui/Pagination";
+import { Pagination } from "@/components/ui/pagination";
 
 export function CustomersModule() {
   const [customers, setCustomers] = useState<Customer[]>([]);
